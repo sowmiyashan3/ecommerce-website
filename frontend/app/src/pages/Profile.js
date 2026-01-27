@@ -52,7 +52,7 @@ const Profile = () => {
     if (user?.id) {
       loadAddresses();
     }
-  }, [loadAddresses]);
+  }, [user?.id, loadAddresses]);
 
 
 

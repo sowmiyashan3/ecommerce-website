@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
@@ -11,14 +11,14 @@ const Orders = () => {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    const fetchOrders = async () => {
+    const fetchOrders = useCallback(async () => {
       const result = await loadUserOrders();
       if (!result.success) {
         setError(result.error || 'Failed to load orders');
       }
-    };
+    },[ loadUserOrders]);
     fetchOrders();
-  }, []);
+  }, [fetchOrders]);
 
   const getStatusIcon = (status) => {
     switch (status) {

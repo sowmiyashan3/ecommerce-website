@@ -1,5 +1,5 @@
 // src/context/CartContext.js
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { useCallback, createContext, useContext, useState, useEffect } from 'react';
 import { cartService } from '../services/cartService';
 import { useAuth } from './AuthContext';
 
@@ -19,17 +19,8 @@ export const CartProvider = ({ children }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  // Load cart when user changes
-  useEffect(() => {
-    if (user?.id) {
-      loadCart();
-    } else {
-      setCart(null);
-    }
-  }, [user]);
-
   // Load cart from backend
-  const loadCart = async () => {
+  const loadCart = useCallback(async () => {
     if (!user?.id) return;
     
     setIsLoading(true);
@@ -45,7 +36,18 @@ export const CartProvider = ({ children }) => {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [user?.id]);
+
+  // Load cart when user changes
+  useEffect(() => {
+    if (user?.id) {
+      loadCart();
+    } else {
+      setCart(null);
+    }
+  }, [user?.id, loadCart]);
+
+
 
   // Add item to cart
   const addToCart = async (product) => {

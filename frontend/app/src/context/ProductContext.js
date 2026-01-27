@@ -1,5 +1,5 @@
 // src/context/ProductContext.js
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { useCallback, createContext, useContext, useState, useEffect } from 'react';
 import { productService } from '../services/productService';
 
 const ProductContext = createContext();
@@ -23,13 +23,8 @@ export const ProductProvider = ({ children }) => {
   const [currentPage, setCurrentPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
 
-  // Load products when page or search changes
-  useEffect(() => {
-    loadProducts();
-  }, [currentPage, searchQuery]);
-
   // Load products from backend
-  const loadProducts = async () => {
+  const loadProducts = useCallback(async () => {
     setIsLoading(true);
     setError(null);
     try {
@@ -58,7 +53,14 @@ export const ProductProvider = ({ children }) => {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [currentPage, searchQuery]);
+
+  // Load products when page or search changes
+  useEffect(() => {
+    loadProducts();
+  }, [currentPage, searchQuery, loadProducts]);
+
+
 
   // Get product by ID
   const getProductById = async (id) => {

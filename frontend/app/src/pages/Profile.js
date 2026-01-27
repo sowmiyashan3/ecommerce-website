@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
-import { User, MapPin, Package, Heart, LogOut, X } from 'lucide-react';
+import { User, MapPin, Package, LogOut, X } from 'lucide-react';
 
 const Profile = () => {
   const navigate = useNavigate();
@@ -31,13 +31,7 @@ const Profile = () => {
     isDefault: false
   });
 
-  useEffect(() => {
-    if (user?.id) {
-      loadAddresses();
-    }
-  }, [user]);
-
-  const loadAddresses = async () => {
+  const loadAddresses = useCallback(async () => {
     try {
       const response = await fetch(`https://internal.thangamart.co.in/api/users/${user.id}/addresses`, {
         credentials: 'include',
@@ -52,7 +46,15 @@ const Profile = () => {
     } catch (error) {
       console.error('Failed to load addresses:', error);
     }
-  };
+  },[user?.id, token, setAddresses]);
+
+  useEffect(() => {
+    if (user?.id) {
+      loadAddresses();
+    }
+  }, [loadAddresses]);
+
+
 
   if (!user) {
     navigate('/login');

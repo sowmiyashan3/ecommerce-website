@@ -1,5 +1,5 @@
 // src/pages/Home.js
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import Header from '../components/Header';
 import ProductCard from '../components/ProductCard';
 import Footer from '../components/Footer';
@@ -13,11 +13,7 @@ const Home = () => {
   const [topDeals, setTopDeals] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    loadDeals();
-  }, []);
-
-  const loadDeals = async () => {
+  const loadDeals = useCallback(async () => {
     setLoading(true);
     try {
       const [flash, top] = await Promise.all([
@@ -31,7 +27,13 @@ const Home = () => {
     } finally {
       setLoading(false);
     }
-  };
+  },[getFlashDeals, getTopDeals]);
+
+  useEffect(() => {
+    loadDeals();
+  }, [loadDeals]);
+
+
 
   const shopByCategory = [
     { name: 'Electronics', icon: '💻', color: 'bg-blue-100' },

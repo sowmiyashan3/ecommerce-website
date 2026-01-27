@@ -24,7 +24,7 @@ const Chatbot = () => {
   });
   const messagesEndRef = useRef(null);
 
-  const loadConversation = async () => {
+  const loadConversation = useCallback(async () => {
     try {
       const userId = isAuthenticated && user?.id ? user.id : null;
       const guestIdParam = !isAuthenticated ? guestId : null;
@@ -65,13 +65,13 @@ const Chatbot = () => {
         }
       ]);
     }
-  };
+  }, [isAuthenticated, user, guestId, sessionId]);
 
   useEffect(() => {
     if (isOpen) {
       loadConversation();
     }
-  }, [isOpen, isAuthenticated, user]);
+  }, [isOpen, loadConversation]);
 
   useEffect(() => {
     scrollToBottom();

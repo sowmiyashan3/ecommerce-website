@@ -1,5 +1,5 @@
 // src/components/Chatbot.js
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useState, useEffect, useRef } from 'react';
 import { MessageCircle, X, Send, Loader, Trash2, LogIn } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
@@ -23,20 +23,6 @@ const Chatbot = () => {
     return id;
   });
   const messagesEndRef = useRef(null);
-
-  useEffect(() => {
-    if (isOpen) {
-      loadConversation();
-    }
-  }, [isOpen, isAuthenticated, user]);
-
-  useEffect(() => {
-    scrollToBottom();
-  }, [messages]);
-
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
 
   const loadConversation = async () => {
     try {
@@ -80,6 +66,22 @@ const Chatbot = () => {
       ]);
     }
   };
+
+  useEffect(() => {
+    if (isOpen) {
+      loadConversation();
+    }
+  }, [isOpen, isAuthenticated, user]);
+
+  useEffect(() => {
+    scrollToBottom();
+  }, [messages]);
+
+  const scrollToBottom = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  
 
   const handleSendMessage = async (e) => {
     e.preventDefault();

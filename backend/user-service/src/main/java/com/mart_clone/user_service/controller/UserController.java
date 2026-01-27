@@ -1,7 +1,6 @@
 package com.mart_clone.user_service.controller;
 
-import com.mart_clone.user_service.dto.UserAddressDTO;
-import com.mart_clone.user_service.dto.UserProfileDTO;
+import com.mart_clone.user_service.dto.*;
 import com.mart_clone.user_service.service.UserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -13,7 +12,6 @@ import java.util.List;
 @RestController
 @RequestMapping
 @RequiredArgsConstructor
-@CrossOrigin(origins = "http://localhost:3000", allowCredentials = "true")
 public class UserController {
     
     private final UserService userService;
@@ -49,5 +47,10 @@ public class UserController {
             @PathVariable Long addressId) {
         userService.deleteAddress(userId, addressId);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/health")
+    public ResponseEntity<MessageResponse> health() {
+        return ResponseEntity.ok(new MessageResponse("User service is running"));
     }
 }

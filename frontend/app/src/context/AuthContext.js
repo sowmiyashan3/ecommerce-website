@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { authService } from '../services/authService';
 
 const AuthContext = createContext();
 
@@ -11,43 +12,46 @@ export const useAuth = () => {
 };
 
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(() => {
-    const savedUser = localStorage.getItem('martUser');
-    return savedUser ? JSON.parse(savedUser) : null;
-  });
-
-  const [isLoading, setIsLoading] = useState(false);
+  const [user, setUser] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
-    if (user) {
-      localStorage.setItem('martUser', JSON.stringify(user));
-    } else {
-      localStorage.removeItem('martUser');
-    }
-  }, [user]);
+    checkAuth();
+  }, []);
 
-  const login = async (email, password) => {
+  const checkAuth = async () => {
     setIsLoading(true);
     try {
-      // Simulating API call - replace with actual backend call
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      
-      const mockUser = {
-        id: '1',
-        email: email,
-        name: 'John Doe',
-        address: {
-          street: '123 Main St',
-          city: 'Dallas',
-          state: 'TX',
-          zipCode: '75001'
-        }
-      };
-      
-      setUser(mockUser);
-      return { success: true, user: mockUser };
+      if (!authService.isAuthenticated()) {
+        setUser(null);
+        setIsLoading(false);
+        return;
+      }
+
+      const storedUser = authService.getStoredUser();
+      if (storedUser) {
+        setUser(storedUser);
+      }
+
+      const response = await authService.validateSession();
+      if (response.valid && response.user) {
+        setUser(response.user);
+        localStorage.setItem('user', JSON.stringify(response.user));
+        setError(null);
+      } else {
+        setUser(null);
+        localStorage.removeItem('accessToken');
+        localStorage.removeItem('refreshToken');
+        localStorage.removeItem('user');
+      }
     } catch (error) {
-      return { success: false, error: error.message };
+      console.error('Auth check failed:', error);
+      setUser(null);
+      localStorage.removeItem('accessToken');
+      localStorage.removeItem('refreshToken');
+      localStorage.removeItem('user');
+      setError(null);
     } finally {
       setIsLoading(false);
     }
@@ -55,40 +59,76 @@ export const AuthProvider = ({ children }) => {
 
   const register = async (userData) => {
     setIsLoading(true);
+    setError(null);
     try {
-      // Simulating API call - replace with actual backend call
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      
-      const newUser = {
-        id: Date.now().toString(),
-        ...userData
-      };
-      
-      setUser(newUser);
-      return { success: true, user: newUser };
+      const response = await authService.register(userData);
+      setUser(response.user);
+      return { success: true, user: response.user };
     } catch (error) {
-      return { success: false, error: error.message };
+      const errorMessage = error.message || 'Registration failed';
+      setError(errorMessage);
+      return { success: false, error: errorMessage };
     } finally {
       setIsLoading(false);
     }
   };
 
-  const logout = () => {
-    setUser(null);
-    localStorage.removeItem('martUser');
+  const login = async (email, password) => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const response = await authService.login(email, password);
+      setUser(response.user);
+      return { success: true, user: response.user };
+    } catch (error) {
+      const errorMessage = error.message || 'Login failed';
+      setError(errorMessage);
+      return { success: false, error: errorMessage };
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const logout = async () => {
+    setIsLoading(true);
+    try {
+      await authService.logout();
+      setUser(null);
+      setError(null);
+    } catch (error) {
+      console.error('Logout failed:', error);
+      setUser(null);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const updateProfile = (updatedData) => {
-    setUser(prev => ({ ...prev, ...updatedData }));
+    const updatedUser = { ...user, ...updatedData };
+    setUser(updatedUser);
+    localStorage.setItem('user', JSON.stringify(updatedUser));
+  };
+
+  const refreshToken = async () => {
+    try {
+      await authService.refreshToken();
+    } catch (error) {
+      console.error('Token refresh failed:', error);
+      setUser(null);
+      throw error;
+    }
   };
 
   const value = {
     user,
     isLoading,
+    error,
     login,
     register,
     logout,
     updateProfile,
+    refreshToken,
+    checkAuth,
     isAuthenticated: !!user,
   };
 

@@ -1,4 +1,7 @@
+// src/context/CartContext.js
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { cartService } from '../services/cartService';
+import { useAuth } from './AuthContext';
 
 const CartContext = createContext();
 
@@ -11,68 +14,159 @@ export const useCart = () => {
 };
 
 export const CartProvider = ({ children }) => {
-  const [cartItems, setCartItems] = useState(() => {
-    const savedCart = localStorage.getItem('martCart');
-    return savedCart ? JSON.parse(savedCart) : [];
-  });
+  const { user, isAuthenticated } = useAuth();
+  const [cart, setCart] = useState(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState(null);
 
+  // Load cart when user changes
   useEffect(() => {
-    localStorage.setItem('martCart', JSON.stringify(cartItems));
-  }, [cartItems]);
-
-  const addToCart = (product) => {
-    setCartItems(prevItems => {
-      const existingItem = prevItems.find(item => item.id === product.id);
-      
-      if (existingItem) {
-        return prevItems.map(item =>
-          item.id === product.id
-            ? { ...item, quantity: item.quantity + 1 }
-            : item
-        );
-      }
-      
-      return [...prevItems, { ...product, quantity: 1 }];
-    });
-  };
-
-  const removeFromCart = (productId) => {
-    setCartItems(prevItems => prevItems.filter(item => item.id !== productId));
-  };
-
-  const updateQuantity = (productId, quantity) => {
-    if (quantity <= 0) {
-      removeFromCart(productId);
-      return;
+    if (user?.id) {
+      loadCart();
+    } else {
+      setCart(null);
     }
+  }, [user]);
+
+  // Load cart from backend
+  const loadCart = async () => {
+    if (!user?.id) return;
     
-    setCartItems(prevItems =>
-      prevItems.map(item =>
-        item.id === productId ? { ...item, quantity } : item
-      )
-    );
+    setIsLoading(true);
+    setError(null);
+    try {
+      const cartData = await cartService.getCart(user.id);
+      setCart(cartData);
+    } catch (error) {
+      console.error('Failed to load cart:', error);
+      setError('Failed to load cart');
+      // Initialize empty cart on error
+      setCart({ items: [], total: 0, itemCount: 0 });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const clearCart = () => {
-    setCartItems([]);
+  // Add item to cart
+  const addToCart = async (product) => {
+    if (!isAuthenticated || !user?.id) {
+      alert('Please login to add items to cart');
+      return { success: false, error: 'Not authenticated' };
+    }
+
+    setIsLoading(true);
+    setError(null);
+    try {
+      const updatedCart = await cartService.addToCart(
+        user.id,
+        product.id,
+        1
+      );
+      setCart(updatedCart);
+      return { success: true };
+    } catch (error) {
+      console.error('Failed to add to cart:', error);
+      const errorMessage = error.message || 'Failed to add item to cart';
+      setError(errorMessage);
+      return { success: false, error: errorMessage };
+    } finally {
+      setIsLoading(false);
+    }
   };
 
+  // Remove item from cart
+  const removeFromCart = async (itemId) => {
+    if (!user?.id) return;
+
+    setIsLoading(true);
+    setError(null);
+    try {
+      await cartService.removeCartItem(user.id, itemId);
+      await loadCart(); // Reload cart after removal
+      return { success: true };
+    } catch (error) {
+      console.error('Failed to remove from cart:', error);
+      const errorMessage = error.message || 'Failed to remove item';
+      setError(errorMessage);
+      return { success: false, error: errorMessage };
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Update item quantity
+  const updateQuantity = async (itemId, quantity) => {
+    if (!user?.id) return;
+
+    if (quantity <= 0) {
+      return removeFromCart(itemId);
+    }
+
+    setIsLoading(true);
+    setError(null);
+    try {
+      const updatedCart = await cartService.updateCartItem(
+        user.id,
+        itemId,
+        quantity
+      );
+      setCart(updatedCart);
+      return { success: true };
+    } catch (error) {
+      console.error('Failed to update quantity:', error);
+      const errorMessage = error.message || 'Failed to update quantity';
+      setError(errorMessage);
+      return { success: false, error: errorMessage };
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Clear entire cart
+  const clearCart = async () => {
+    if (!user?.id) return;
+
+    setIsLoading(true);
+    setError(null);
+    try {
+      await cartService.clearCart(user.id);
+      setCart({ items: [], total: 0, itemCount: 0 });
+      return { success: true };
+    } catch (error) {
+      console.error('Failed to clear cart:', error);
+      const errorMessage = error.message || 'Failed to clear cart';
+      setError(errorMessage);
+      return { success: false, error: errorMessage };
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Get cart total
   const getCartTotal = () => {
-    return cartItems.reduce((total, item) => total + (item.price * item.quantity), 0);
+    return cart?.total || 0;
   };
 
+  // Get cart item count
   const getCartCount = () => {
-    return cartItems.reduce((count, item) => count + item.quantity, 0);
+    return cart?.itemCount || 0;
   };
+
+  // Get cart items
+  const cartItems = cart?.items || [];
 
   const value = {
     cartItems,
+    cart,
+    isLoading,
+    error,
     addToCart,
     removeFromCart,
     updateQuantity,
     clearCart,
     getCartTotal,
     getCartCount,
+    loadCart,
   };
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

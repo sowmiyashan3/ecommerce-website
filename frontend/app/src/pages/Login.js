@@ -11,7 +11,8 @@ const Login = () => {
   const [formData, setFormData] = useState({
     email: '',
     password: '',
-    name: '',
+    firstName: '',  
+    lastName: '',   
     confirmPassword: '',
   });
   const [error, setError] = useState('');
@@ -41,7 +42,8 @@ const Login = () => {
         return;
       }
       const result = await register({
-        name: formData.name,
+        firstName: formData.firstName,
+        lastName: formData.lastName,
         email: formData.email,
         password: formData.password,
       });
@@ -78,20 +80,37 @@ const Login = () => {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             {!isLogin && (
-              <div>
-                <label className="block text-sm font-semibold mb-2">
-                  Full Name *
-                </label>
-                <input
-                  type="text"
-                  name="name"
-                  value={formData.name}
-                  onChange={handleChange}
-                  required={!isLogin}
-                  className="w-full px-4 py-3 border rounded focus:ring-2 focus:ring-blue-600 focus:outline-none"
-                  placeholder="John Doe"
-                />
-              </div>
+              <>
+                <div>
+                  <label className="block text-sm font-semibold mb-2">
+                    First Name *
+                  </label>
+                  <input
+                    type="text"
+                    name="firstName"
+                    value={formData.firstName}
+                    onChange={handleChange}
+                    required={!isLogin}
+                    className="w-full px-4 py-3 border rounded focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                    placeholder="John"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-semibold mb-2">
+                    Last Name *
+                  </label>
+                  <input
+                    type="text"
+                    name="lastName"
+                    value={formData.lastName}
+                    onChange={handleChange}
+                    required={!isLogin}
+                    className="w-full px-4 py-3 border rounded focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                    placeholder="Doe"
+                  />
+                </div>
+              </>
             )}
 
             <div>
@@ -167,7 +186,8 @@ const Login = () => {
                   setFormData({
                     email: '',
                     password: '',
-                    name: '',
+                    firstName: '',  
+                    lastName: '',   
                     confirmPassword: '',
                   });
                 }}

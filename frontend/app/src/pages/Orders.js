@@ -1,52 +1,33 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
-import { Package, Truck, CheckCircle } from 'lucide-react';
+import { useOrders } from '../context/OrderContext';
+import { Package, Truck, CheckCircle, AlertCircle } from 'lucide-react';
 
 const Orders = () => {
   const navigate = useNavigate();
+  const { orders, loadUserOrders, isLoading } = useOrders();
+  const [error, setError] = useState('');
 
-  const mockOrders = [
-    {
-      id: '1001',
-      date: '2024-12-20',
-      total: 527.89,
-      status: 'Delivered',
-      items: [
-        { id: 1, title: 'Smart TV 55"', image: '📺', quantity: 1, price: 398 },
-        { id: 2, title: 'Wireless Headphones', image: '🎧', quantity: 2, price: 49 },
-      ],
-    },
-    {
-      id: '1002',
-      date: '2024-12-21',
-      total: 108.00,
-      status: 'In Transit',
-      items: [
-        { id: 3, title: 'Coffee Maker', image: '☕', quantity: 1, price: 29 },
-        { id: 4, title: 'Air Fryer', image: '🍳', quantity: 1, price: 79 },
-      ],
-    },
-    {
-      id: '1003',
-      date: '2024-12-22',
-      total: 188.00,
-      status: 'Processing',
-      items: [
-        { id: 5, title: 'Vacuum Cleaner', image: '🧹', quantity: 1, price: 149 },
-        { id: 6, title: 'Blender', image: '🥤', quantity: 1, price: 39 },
-      ],
-    },
-  ];
+  useEffect(() => {
+    const fetchOrders = async () => {
+      const result = await loadUserOrders();
+      if (!result.success) {
+        setError(result.error || 'Failed to load orders');
+      }
+    };
+    fetchOrders();
+  }, []);
 
   const getStatusIcon = (status) => {
     switch (status) {
-      case 'Delivered':
+      case 'DELIVERED':
         return <CheckCircle className="text-green-600" size={24} />;
-      case 'In Transit':
+      case 'IN_TRANSIT':
         return <Truck className="text-blue-600" size={24} />;
-      case 'Processing':
+      case 'PROCESSING':
+      case 'PENDING':
         return <Package className="text-yellow-600" size={24} />;
       default:
         return <Package className="text-gray-600" size={24} />;
@@ -55,18 +36,52 @@ const Orders = () => {
 
   const getStatusColor = (status) => {
     switch (status) {
-      case 'Delivered':
+      case 'DELIVERED':
         return 'bg-green-100 text-green-700';
-      case 'In Transit':
+      case 'IN_TRANSIT':
         return 'bg-blue-100 text-blue-700';
-      case 'Processing':
+      case 'PROCESSING':
+      case 'PENDING':
         return 'bg-yellow-100 text-yellow-700';
+      case 'CANCELLED':
+        return 'bg-red-100 text-red-700';
       default:
         return 'bg-gray-100 text-gray-700';
     }
   };
 
-  if (mockOrders.length === 0) {
+  const formatStatus = (status) => {
+    return status.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase());
+  };
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-gray-50">
+        <Header />
+        <div className="max-w-7xl mx-auto px-4 py-12 flex justify-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+        </div>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen bg-gray-50">
+        <Header />
+        <div className="max-w-7xl mx-auto px-4 py-12">
+          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded flex items-center gap-2">
+            <AlertCircle size={20} />
+            <span>{error}</span>
+          </div>
+        </div>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (!orders || orders.length === 0) {
     return (
       <div className="min-h-screen bg-gray-50">
         <Header />
@@ -100,7 +115,7 @@ const Orders = () => {
         <h1 className="text-3xl font-bold text-gray-800 mb-6">My Orders</h1>
 
         <div className="space-y-6">
-          {mockOrders.map((order) => (
+          {orders.map((order) => (
             <div key={order.id} className="bg-white rounded-lg shadow overflow-hidden">
               {/* Order Header */}
               <div className="bg-gray-50 px-6 py-4 border-b">
@@ -113,7 +128,7 @@ const Orders = () => {
                     <div>
                       <p className="text-sm text-gray-600">Date Placed</p>
                       <p className="font-semibold">
-                        {new Date(order.date).toLocaleDateString('en-US', {
+                        {new Date(order.createdAt).toLocaleDateString('en-US', {
                           month: 'long',
                           day: 'numeric',
                           year: 'numeric',
@@ -122,17 +137,17 @@ const Orders = () => {
                     </div>
                     <div>
                       <p className="text-sm text-gray-600">Total</p>
-                      <p className="font-bold text-blue-600">${order.total.toFixed(2)}</p>
+                      <p className="font-bold text-blue-600">${order.totalAmount.toFixed(2)}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
-                    {getStatusIcon(order.status)}
+                    {getStatusIcon(order.orderStatus)}
                     <span
                       className={`px-4 py-2 rounded-full text-sm font-bold ${getStatusColor(
-                        order.status
+                        order.orderStatus
                       )}`}
                     >
-                      {order.status}
+                      {formatStatus(order.orderStatus)}
                     </span>
                   </div>
                 </div>
@@ -141,17 +156,17 @@ const Orders = () => {
               {/* Order Items */}
               <div className="p-6">
                 <div className="space-y-4">
-                  {order.items.map((item) => (
+                  {order.items && order.items.map((item) => (
                     <div
                       key={item.id}
                       className="flex items-center gap-4 pb-4 border-b last:border-b-0"
                     >
                       <div className="w-20 h-20 bg-gray-50 rounded flex items-center justify-center text-4xl">
-                        {item.image}
+                        📦
                       </div>
                       <div className="flex-1">
                         <h3 className="font-semibold text-gray-800 mb-1">
-                          {item.title}
+                          {item.productName || `Product ID: ${item.productId}`}
                         </h3>
                         <p className="text-sm text-gray-600">
                           Quantity: {item.quantity}
@@ -160,6 +175,9 @@ const Orders = () => {
                       <div className="text-right">
                         <p className="font-bold text-blue-600">
                           ${item.price.toFixed(2)}
+                        </p>
+                        <p className="text-sm text-gray-500">
+                          per item
                         </p>
                       </div>
                     </div>
@@ -172,7 +190,7 @@ const Orders = () => {
                     Track Order
                   </button>
                   <button
-                    onClick={() => navigate(`/product/${order.items[0].id}`)}
+                    onClick={() => navigate('/products')}
                     className="flex-1 bg-gray-200 text-gray-800 py-2 px-4 rounded hover:bg-gray-300 transition font-semibold"
                   >
                     Buy Again

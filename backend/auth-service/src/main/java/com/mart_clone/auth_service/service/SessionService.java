@@ -2,6 +2,7 @@ package com.mart_clone.auth_service.service;
 
 import com.mart_clone.auth_service.model.Session;
 import com.mart_clone.auth_service.model.User;
+import com.mart_clone.auth_service.dto.SessionInfoDTO;
 import com.mart_clone.auth_service.repository.SessionRepository;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -11,6 +12,7 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.stream.Collectors;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -192,5 +194,20 @@ public class SessionService {
             return xForwardedFor.split(",")[0].trim();
         }
         return request.getRemoteAddr();
+    }
+
+    public SessionInfoDTO toDTO(Session session) {
+        User user = session.getUser();
+        return SessionInfoDTO.builder()
+                .sessionId(session.getSessionId())
+                .userId(user.getId())
+                .email(user.getEmail())
+                .roles(user.getRoles().stream()
+                        .map(role -> role.getName())
+                        .collect(Collectors.toSet()))
+                .createdAt(user.getCreatedAt())
+                .expiresAt(session.getExpiresAt())
+                .lastAccessedAt(session.getLastAccessedAt())
+                .build();
     }
 }

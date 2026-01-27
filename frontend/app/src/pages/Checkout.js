@@ -4,23 +4,27 @@ import Header from '../components/Header';
 import Footer from '../components/Footer';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
-import { CreditCard, Truck, CheckCircle } from 'lucide-react';
+import { useOrders } from '../context/OrderContext';
+import { CreditCard, Truck, CheckCircle, AlertCircle, Clock } from 'lucide-react';
 
 const Checkout = () => {
   const navigate = useNavigate();
   const { cartItems, getCartTotal, clearCart } = useCart();
   const { user } = useAuth();
+  const { createOrder } = useOrders();
   const [currentStep, setCurrentStep] = useState(1);
   const [orderPlaced, setOrderPlaced] = useState(false);
+  const [processing, setProcessing] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
 
   const [shippingInfo, setShippingInfo] = useState({
-    fullName: user?.name || '',
+    fullName: user?.firstName && user?.lastName ? `${user.firstName} ${user.lastName}` : '',
     email: user?.email || '',
-    phone: '',
-    address: user?.address?.street || '',
-    city: user?.address?.city || '',
-    state: user?.address?.state || '',
-    zipCode: user?.address?.zipCode || '',
+    phone: user?.phone || '',
+    address: '',
+    city: '',
+    state: '',
+    zipCode: '',
   });
 
   const [paymentInfo, setPaymentInfo] = useState({
@@ -35,6 +39,7 @@ const Checkout = () => {
       ...shippingInfo,
       [e.target.name]: e.target.value,
     });
+    setErrorMessage('');
   };
 
   const handlePaymentChange = (e) => {
@@ -42,6 +47,7 @@ const Checkout = () => {
       ...paymentInfo,
       [e.target.name]: e.target.value,
     });
+    setErrorMessage('');
   };
 
   const handleShippingSubmit = (e) => {
@@ -54,12 +60,51 @@ const Checkout = () => {
     setCurrentStep(3);
   };
 
-  const handlePlaceOrder = () => {
-    setOrderPlaced(true);
-    setTimeout(() => {
-      clearCart();
-      navigate('/orders');
-    }, 3000);
+  const handlePlaceOrder = async () => {
+    setProcessing(true);
+    setErrorMessage('');
+
+    try {
+      // ONLY create the order - payment will be processed asynchronously
+      const orderItems = cartItems.map(item => ({
+        productId: item.productId,
+        quantity: item.quantity,
+        price: item.price
+      }));
+
+      const orderResult = await createOrder({
+        shippingAddressId: null,
+        items: orderItems,
+        // Pass payment info for Lambda to use
+        paymentInfo: {
+          cardNumber: paymentInfo.cardNumber,
+          cardName: paymentInfo.cardName,
+          expiryDate: paymentInfo.expiryDate,
+          cvv: paymentInfo.cvv
+        },
+        shippingInfo: shippingInfo
+      });
+
+      if (!orderResult.success) {
+        setErrorMessage(orderResult.error || 'Failed to create order');
+        setProcessing(false);
+        return;
+      }
+
+      // Order created successfully - payment will be processed by Lambda
+      setOrderPlaced(true);
+      
+      // Clear cart after successful order
+      setTimeout(async () => {
+        await clearCart();
+        navigate('/orders');
+      }, 4000);
+
+    } catch (error) {
+      console.error('Order placement error:', error);
+      setErrorMessage('An unexpected error occurred. Please try again.');
+      setProcessing(false);
+    }
   };
 
   if (cartItems.length === 0 && !orderPlaced) {
@@ -78,8 +123,17 @@ const Checkout = () => {
               Order Placed Successfully!
             </h2>
             <p className="text-gray-600 mb-2">
-              Thank you for your order. We'll send you a confirmation email shortly.
+              Your order has been received and is being processed.
             </p>
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 my-6">
+              <Clock className="mx-auto mb-2 text-blue-600" size={32} />
+              <p className="text-blue-800 text-sm font-semibold">
+                Payment Processing
+              </p>
+              <p className="text-blue-600 text-xs mt-1">
+                Your payment is being processed. You'll receive an email confirmation shortly.
+              </p>
+            </div>
             <p className="text-gray-600 mb-8">
               Redirecting to your orders...
             </p>
@@ -97,6 +151,13 @@ const Checkout = () => {
 
       <div className="max-w-7xl mx-auto px-4 py-6">
         <h1 className="text-3xl font-bold text-gray-800 mb-6">Checkout</h1>
+
+        {errorMessage && (
+          <div className="mb-6 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded flex items-center gap-2">
+            <AlertCircle size={20} />
+            <span>{errorMessage}</span>
+          </div>
+        )}
 
         {/* Progress Steps */}
         <div className="mb-8">
@@ -378,11 +439,15 @@ const Checkout = () => {
                     <h3 className="font-bold text-lg mb-4">Order Items</h3>
                     {cartItems.map((item) => (
                       <div key={item.id} className="flex gap-4 mb-4">
-                        <div className="w-16 h-16 bg-gray-50 rounded flex items-center justify-center text-2xl">
-                          {item.image}
+                        <div className="w-16 h-16 bg-gray-50 rounded flex items-center justify-center">
+                          {item.productImage ? (
+                            <img src={item.productImage} alt={item.productName} className="w-full h-full object-cover rounded" />
+                          ) : (
+                            <span className="text-2xl">📦</span>
+                          )}
                         </div>
                         <div className="flex-1">
-                          <p className="font-semibold">{item.title}</p>
+                          <p className="font-semibold">{item.productName || 'Product'}</p>
                           <p className="text-sm text-gray-600">Qty: {item.quantity}</p>
                         </div>
                         <div className="text-right">
@@ -395,9 +460,10 @@ const Checkout = () => {
 
                 <button
                   onClick={handlePlaceOrder}
-                  className="w-full bg-yellow-400 text-gray-800 py-3 rounded-full font-bold hover:bg-yellow-500 transition text-lg mt-6"
+                  disabled={processing}
+                  className="w-full bg-yellow-400 text-gray-800 py-3 rounded-full font-bold hover:bg-yellow-500 transition text-lg mt-6 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  Place Order
+                  {processing ? 'Processing...' : 'Place Order'}
                 </button>
               </div>
             )}
@@ -437,7 +503,10 @@ const Checkout = () => {
                 {cartItems.map((item) => (
                   <div key={item.id} className="flex justify-between">
                     <span className="text-gray-600">
-                      {item.title.substring(0, 20)}... x{item.quantity}
+                      {item.productName ? 
+                        (item.productName.length > 20 ? item.productName.substring(0, 20) + '...' : item.productName)
+                        : 'Product'
+                      } x{item.quantity}
                     </span>
                     <span>${(item.price * item.quantity).toFixed(2)}</span>
                   </div>

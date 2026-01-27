@@ -14,6 +14,7 @@ import java.math.BigDecimal;
 public class ProcessPaymentRequest {
     private Long orderId;
     private String paymentMethod;
+    private Long userId; 
     private BigDecimal amount;
     private String cardNumber;
     private String cardName;

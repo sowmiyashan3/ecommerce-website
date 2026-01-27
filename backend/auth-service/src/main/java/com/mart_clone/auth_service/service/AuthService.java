@@ -4,6 +4,7 @@ import com.mart_clone.auth_service.dto.AuthResponse;
 import com.mart_clone.auth_service.dto.LoginRequest;
 import com.mart_clone.auth_service.dto.RegisterRequest;
 import com.mart_clone.auth_service.dto.UserDTO;
+import com.mart_clone.auth_service.dto.SessionInfoDTO;
 import com.mart_clone.auth_service.exception.AuthenticationException;
 import com.mart_clone.auth_service.model.Role;
 import com.mart_clone.auth_service.model.Session;
@@ -28,7 +29,17 @@ public class AuthService {
     private final RoleRepository roleRepository;
     private final SessionService sessionService;
     private final PasswordEncoder passwordEncoder;
-    
+
+
+    public UserDTO getUserById(Long userId) {
+        log.info("Fetching user by ID: {}", userId);
+        
+        User user = userRepository.findById(userId)
+            .orElseThrow(() -> new AuthenticationException("User not found"));
+        
+        return convertToDTO(user);
+    }
+
     @Transactional
     public AuthResponse register(RegisterRequest request, HttpServletRequest httpRequest) {
         log.info("Attempting to register user with email: {}", request.getEmail());
@@ -62,14 +73,15 @@ public class AuthService {
         
         // Create session
         Session session = sessionService.createSession(user, httpRequest);
+        SessionInfoDTO sessionDTO = sessionService.toDTO(session);
         
         log.info("Successfully registered user: {}", user.getEmail());
         
         return AuthResponse.builder()
-            .sessionId(session.getSessionId())
+            .sessionId(sessionDTO.getSessionId())
             .user(convertToDTO(user))
             .message("Registration successful")
-            .expiresAt(session.getExpiresAt())
+            .expiresAt(sessionDTO.getExpiresAt())
             .build();
     }
     
@@ -93,14 +105,15 @@ public class AuthService {
         
         // Create session
         Session session = sessionService.createSession(user, httpRequest);
+        SessionInfoDTO sessionDTO = sessionService.toDTO(session);
         
         log.info("Successfully logged in user: {}", user.getEmail());
         
         return AuthResponse.builder()
-            .sessionId(session.getSessionId())
+            .sessionId(sessionDTO.getSessionId())
             .user(convertToDTO(user))
             .message("Login successful")
-            .expiresAt(session.getExpiresAt())
+            .expiresAt(sessionDTO.getExpiresAt())
             .build();
     }
     

@@ -13,19 +13,24 @@ import java.util.Optional;
 
 @Repository
 public interface ProductRepository extends JpaRepository<Product, Long> {
-    Optional<Product> findBySku(String sku);
+       Optional<Product> findBySku(String sku);
     
-    Page<Product> findByIsActive(Boolean isActive, Pageable pageable);
+       Page<Product> findByIsActive(Boolean isActive, Pageable pageable);
     
-    Page<Product> findByCategoryIdAndIsActive(Long categoryId, Boolean isActive, Pageable pageable);
+       Page<Product> findByCategoryIdAndIsActive(Long categoryId, Boolean isActive, Pageable pageable);
     
-    @Query("SELECT p FROM Product p WHERE p.isActive = true AND " +
-           "(LOWER(p.name) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
-           "LOWER(p.description) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
-           "LOWER(p.brand) LIKE LOWER(CONCAT('%', :query, '%')))")
-    Page<Product> searchProducts(@Param("query") String query, Pageable pageable);
+       @Query(value = "SELECT * FROM products WHERE is_active = true AND " +
+              "(LOWER(name) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
+              "LOWER(COALESCE(description, '')) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
+              "LOWER(COALESCE(brand, '')) LIKE LOWER(CONCAT('%', :query, '%')))",
+              countQuery = "SELECT COUNT(*) FROM products WHERE is_active = true AND " +
+              "(LOWER(name) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
+              "LOWER(COALESCE(description, '')) LIKE LOWER(CONCAT('%', :query, '%')) OR " +
+              "LOWER(COALESCE(brand, '')) LIKE LOWER(CONCAT('%', :query, '%')))",
+              nativeQuery = true)
+       Page<Product> searchProducts(@Param("query") String query, Pageable pageable);
     
-    @Query("SELECT p FROM Product p WHERE p.isActive = true AND p.originalPrice IS NOT NULL " +
-           "ORDER BY (p.originalPrice - p.price) DESC")
-    List<Product> findTopDeals(Pageable pageable);
+       @Query("SELECT p FROM Product p WHERE p.isActive = true AND p.originalPrice IS NOT NULL " +
+              "ORDER BY (p.originalPrice - p.price) DESC")
+       List<Product> findTopDeals(Pageable pageable);
 }

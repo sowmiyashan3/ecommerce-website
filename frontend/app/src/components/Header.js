@@ -1,149 +1,133 @@
+// src/components/Header.js
 import React, { useState } from 'react';
-import { Search, ShoppingCart, MapPin, User, Menu, ChevronDown } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Search, ShoppingCart, User, LogOut } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { useProducts } from '../context/ProductContext';
-import { useNavigate } from 'react-router-dom';
 
 const Header = () => {
-  const [searchInput, setSearchInput] = useState('');
-  const { getCartCount } = useCart();
-  const { user } = useAuth();
-  const { searchProducts } = useProducts();
   const navigate = useNavigate();
-
-  const categories = [
-    'Departments', 'Grocery & Essentials', 'Toy Shop', 'Home', 'Fashion',
-    'Electronics', 'Registry', 'ONE Debit', 'mart+'
-  ];
+  const { getCartCount } = useCart();
+  const { user, isAuthenticated, logout } = useAuth();
+  const { searchProducts } = useProducts();
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showUserMenu, setShowUserMenu] = useState(false);
 
   const handleSearch = (e) => {
     e.preventDefault();
-    if (searchInput.trim()) {
-      searchProducts(searchInput);
+    if (searchQuery.trim()) {
+      searchProducts(searchQuery);
       navigate('/products');
     }
   };
 
-  const handleCartClick = () => {
-    navigate('/cart');
-  };
-
-  const handleSignInClick = () => {
-    if (user) {
-      navigate('/profile');
-    } else {
-      navigate('/login');
-    }
-  };
-
-  const handleLogoClick = () => {
+  const handleLogout = async () => {
+    await logout();
+    setShowUserMenu(false);
     navigate('/');
   };
 
   return (
     <header className="bg-blue-600 text-white sticky top-0 z-50 shadow-md">
-      {/* Top Bar */}
-      <div className="bg-blue-700 py-1">
-        <div className="max-w-7xl mx-auto px-4 flex justify-between items-center text-xs">
-          <div className="flex items-center gap-4">
-            <button className="flex items-center gap-1 hover:underline">
-              <MapPin size={14} />
-              Dallas, 75001
-            </button>
-          </div>
-          <div className="flex items-center gap-4">
-            <button className="hover:underline" onClick={() => navigate('/orders')}>
-              Reorder
-            </button>
-            <button className="hover:underline">Registry</button>
-            <button className="hover:underline">mart+</button>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Header */}
-      <div className="max-w-7xl mx-auto px-4 py-3">
-        <div className="flex items-center justify-between gap-4">
+      <div className="max-w-7xl mx-auto px-4">
+        {/* Top bar */}
+        <div className="flex items-center justify-between py-3">
           {/* Logo */}
-          <div className="flex items-center gap-2 flex-shrink-0">
-            <Menu className="cursor-pointer" size={24} />
-            <h1 
-              className="text-2xl font-bold cursor-pointer whitespace-nowrap" 
-              onClick={handleLogoClick}
-            >
-              mart
-            </h1>
-          </div>
+          <Link to="/" className="text-2xl font-bold hover:text-yellow-400 transition">
+            Thanga-mart
+          </Link>
 
-          {/* Search Bar */}
-          <div className="flex-1 max-w-2xl mx-4">
+          {/* Search bar */}
+          <form onSubmit={handleSearch} className="flex-1 max-w-2xl mx-8">
             <div className="relative">
               <input
                 type="text"
-                placeholder="Search everything at mart online and in store"
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                onKeyPress={(e) => e.key === 'Enter' && handleSearch(e)}
-                className="w-full py-2.5 pl-4 pr-12 rounded-full text-gray-800 focus:outline-none focus:ring-2 focus:ring-yellow-400"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search everything at Thanga-mart online"
+                className="w-full px-4 py-2 rounded-full text-gray-800 focus:outline-none focus:ring-2 focus:ring-yellow-400"
               />
-              <button 
-                onClick={handleSearch}
-                className="absolute right-1 top-1/2 -translate-y-1/2 bg-yellow-400 text-gray-800 p-2 rounded-full hover:bg-yellow-500"
+              <button
+                type="submit"
+                className="absolute right-2 top-1/2 transform -translate-y-1/2 bg-yellow-400 p-2 rounded-full hover:bg-yellow-500 transition"
               >
-                <Search size={20} />
+                <Search size={20} className="text-gray-800" />
               </button>
             </div>
-          </div>
+          </form>
 
-          {/* Right Side Icons */}
-          <div className="flex items-center gap-4 flex-shrink-0">
-            <button 
-              className="flex flex-col items-center justify-center hover:opacity-80 min-w-[60px]"
-              onClick={handleSignInClick}
+          {/* Right side - User & Cart */}
+          <div className="flex items-center gap-6">
+            {/* User Account */}
+            <div className="relative">
+              <button
+                onClick={() => {
+                  if (!isAuthenticated) {
+                    navigate('/login');
+                  } else {
+                    setShowUserMenu(!showUserMenu);
+                  }
+                }}
+                className="flex items-center gap-2 hover:bg-blue-700 px-3 py-2 rounded transition"
+              >
+                <User size={24} />
+                <div className="text-left text-sm">
+                  <div className="text-xs">
+                    {isAuthenticated ? `Hi, ${user?.firstName || 'User'}` : 'Sign In'}
+                  </div>
+                  <div className="font-semibold">Account</div>
+                </div>
+              </button>
+
+              {/* User Dropdown Menu */}
+              {showUserMenu && isAuthenticated && (
+                <div className="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-50">
+                  <button
+                    onClick={() => {
+                      navigate('/profile');
+                      setShowUserMenu(false);
+                    }}
+                    className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                  >
+                    My Profile
+                  </button>
+                  <button
+                    onClick={() => {
+                      navigate('/orders');
+                      setShowUserMenu(false);
+                    }}
+                    className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                  >
+                    My Orders
+                  </button>
+                  <hr className="my-1" />
+                  <button
+                    onClick={handleLogout}
+                    className="block w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-gray-100 flex items-center gap-2"
+                  >
+                    <LogOut size={16} />
+                    Logout
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Shopping Cart */}
+            <button
+              onClick={() => navigate('/cart')}
+              className="relative hover:bg-blue-700 px-3 py-2 rounded transition"
             >
-              <User size={24} />
-              <span className="text-xs mt-1 whitespace-nowrap">
-                {user ? user.name.split(' ')[0] : 'Sign In'}
-              </span>
-            </button>
-            <button 
-              className="flex flex-col items-center justify-center hover:opacity-80 relative min-w-[60px]"
-              onClick={handleCartClick}
-            >
-              <ShoppingCart size={24} />
+              <ShoppingCart size={28} />
               {getCartCount() > 0 && (
-                <span className="absolute top-0 right-2 bg-yellow-400 text-blue-800 text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center">
+                <span className="absolute -top-1 -right-1 bg-yellow-400 text-blue-900 text-xs font-bold rounded-full w-5 h-5 flex items-center justify-center">
                   {getCartCount()}
                 </span>
               )}
-              <span className="text-xs mt-1">Cart</span>
             </button>
           </div>
         </div>
       </div>
-
-      {/* Navigation */}
-      <nav className="bg-blue-600 border-t border-blue-500">
-        <div className="max-w-7xl mx-auto px-4">
-          <div className="flex items-center gap-8 py-2.5 text-sm overflow-x-auto">
-            {categories.map((cat, idx) => (
-              <button 
-                key={idx} 
-                className="whitespace-nowrap hover:underline flex items-center gap-1 flex-shrink-0"
-                onClick={() => {
-                  if (idx === 0) {
-                    navigate('/products');
-                  }
-                }}
-              >
-                {cat}
-                {idx === 0 && <ChevronDown size={16} />}
-              </button>
-            ))}
-          </div>
-        </div>
-      </nav>
     </header>
   );
 };

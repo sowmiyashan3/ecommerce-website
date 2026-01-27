@@ -1,6 +1,6 @@
 package com.mart_clone.product_service.controller;
 
-import com.mart_clone.product_service.dto.ProductDTO;
+import com.mart_clone.product_service.dto.*;
 import com.mart_clone.product_service.service.ProductService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -10,14 +10,12 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
-@RequestMapping
 @RequiredArgsConstructor
-@CrossOrigin(origins = "http://localhost:3000", allowCredentials = "true")
 public class ProductController {
     
     private final ProductService productService;
     
-    @GetMapping
+    @GetMapping("/all")
     public ResponseEntity<Page<ProductDTO>> getAllProducts(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
@@ -56,5 +54,10 @@ public class ProductController {
     @PostMapping
     public ResponseEntity<ProductDTO> createProduct(@RequestBody ProductDTO dto) {
         return ResponseEntity.ok(productService.createProduct(dto));
+    }
+    
+    @GetMapping("/health")
+    public ResponseEntity<MessageResponse> health() {
+        return ResponseEntity.ok(new MessageResponse("User service is running"));
     }
 }

@@ -1,0 +1,318 @@
+// src/components/Chatbot.js
+import React, { useState, useEffect, useRef } from 'react';
+import { MessageCircle, X, Send, Loader, Trash2, LogIn } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
+import { chatService } from '../services/chatService';
+
+const Chatbot = () => {
+  const { user, isAuthenticated } = useAuth();
+  const navigate = useNavigate();
+  const [isOpen, setIsOpen] = useState(false);
+  const [messages, setMessages] = useState([]);
+  const [inputMessage, setInputMessage] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [sessionId] = useState(() => `session_${Date.now()}`);
+  const [guestId] = useState(() => {
+    // Get or create guest ID from localStorage
+    let id = localStorage.getItem('guestId');
+    if (!id) {
+      id = `guest_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+      localStorage.setItem('guestId', id);
+    }
+    return id;
+  });
+  const messagesEndRef = useRef(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      loadConversation();
+    }
+  }, [isOpen, isAuthenticated, user]);
+
+  useEffect(() => {
+    scrollToBottom();
+  }, [messages]);
+
+  const scrollToBottom = () => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const loadConversation = async () => {
+    try {
+      const userId = isAuthenticated && user?.id ? user.id : null;
+      const guestIdParam = !isAuthenticated ? guestId : null;
+      
+      const conversation = await chatService.getConversation(userId, guestIdParam, sessionId);
+      
+      if (conversation.messages && conversation.messages.length > 0) {
+        setMessages(conversation.messages.map(msg => ({
+          text: msg.content,
+          isUser: msg.role === 'USER',
+          timestamp: new Date(msg.timestamp)
+        })));
+      } else {
+        // Welcome message
+        const welcomeText = isAuthenticated 
+          ? `Hello ${user?.firstName || 'there'}! I'm your Thanga-mart assistant. How can I help you today?`
+          : "Hello! I'm your Thanga-mart assistant. How can I help you today? (Sign in for personalized recommendations!)";
+        
+        setMessages([
+          {
+            text: welcomeText,
+            isUser: false,
+            timestamp: new Date()
+          }
+        ]);
+      }
+    } catch (error) {
+      console.error('Failed to load conversation:', error);
+      const welcomeText = isAuthenticated 
+        ? `Hello ${user?.firstName || 'there'}! I'm your Thanga-mart assistant. How can I help you today?`
+        : "Hello! I'm your Thanga-mart assistant. How can I help you today?";
+      
+      setMessages([
+        {
+          text: welcomeText,
+          isUser: false,
+          timestamp: new Date()
+        }
+      ]);
+    }
+  };
+
+  const handleSendMessage = async (e) => {
+    e.preventDefault();
+    if (!inputMessage.trim()) return;
+
+    const userMessage = {
+      text: inputMessage,
+      isUser: true,
+      timestamp: new Date()
+    };
+
+    setMessages(prev => [...prev, userMessage]);
+    setInputMessage('');
+    setIsLoading(true);
+
+    try {
+      const requestData = {
+        message: inputMessage,
+        sessionId: sessionId,
+        userId: isAuthenticated && user?.id ? user.id : null,
+        guestId: !isAuthenticated ? guestId : null
+      };
+
+      const response = await chatService.sendMessage(requestData);
+
+      const botMessage = {
+        text: response.message,
+        isUser: false,
+        timestamp: new Date(response.timestamp),
+        suggestedActions: response.suggestedActions
+      };
+
+      setMessages(prev => [...prev, botMessage]);
+    } catch (error) {
+      console.error('Failed to send message:', error);
+      const errorMessage = {
+        text: "I'm sorry, I'm having trouble responding right now. Please try again.",
+        isUser: false,
+        timestamp: new Date()
+      };
+      setMessages(prev => [...prev, errorMessage]);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleClearChat = async () => {
+    if (window.confirm('Clear this conversation?')) {
+      try {
+        const userId = isAuthenticated && user?.id ? user.id : null;
+        const guestIdParam = !isAuthenticated ? guestId : null;
+        
+        await chatService.deleteConversation(userId, guestIdParam, sessionId);
+        
+        const welcomeText = isAuthenticated 
+          ? `Hello ${user?.firstName || 'there'}! I'm your Thanga-mart assistant. How can I help you today?`
+          : "Hello! I'm your Thanga-mart assistant. How can I help you today?";
+        
+        setMessages([
+          {
+            text: welcomeText,
+            isUser: false,
+            timestamp: new Date()
+          }
+        ]);
+      } catch (error) {
+        console.error('Failed to clear chat:', error);
+      }
+    }
+  };
+
+  const handleSuggestedAction = (action) => {
+    setInputMessage(action);
+  };
+
+  const handleLoginPrompt = () => {
+    setIsOpen(false);
+    navigate('/login');
+  };
+
+  return (
+    <>
+      {/* Chat Button */}
+      {!isOpen && (
+        <button
+          onClick={() => setIsOpen(true)}
+          className="fixed bottom-6 right-6 bg-blue-600 text-white p-4 rounded-full shadow-lg hover:bg-blue-700 transition z-50 group"
+        >
+          <MessageCircle size={28} />
+          <span className="absolute -top-2 -left-2 bg-green-500 w-4 h-4 rounded-full animate-pulse"></span>
+          {!isAuthenticated && (
+            <span className="absolute -top-10 right-0 bg-gray-800 text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition whitespace-nowrap">
+              Chat with us!
+            </span>
+          )}
+        </button>
+      )}
+
+      {/* Chat Window */}
+      {isOpen && (
+        <div className="fixed bottom-6 right-6 w-96 h-[600px] bg-white rounded-lg shadow-2xl flex flex-col z-50">
+          {/* Header */}
+          <div className="bg-blue-600 text-white p-4 rounded-t-lg flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <MessageCircle size={24} />
+              <div>
+                <h3 className="font-bold">Thanga-mart Assistant</h3>
+                <p className="text-xs opacity-90">
+                  {isAuthenticated ? 'Always here to help' : 'Ask me anything!'}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              {messages.length > 1 && (
+                <button
+                  onClick={handleClearChat}
+                  className="hover:bg-blue-700 p-2 rounded transition"
+                  title="Clear chat"
+                >
+                  <Trash2 size={18} />
+                </button>
+              )}
+              <button
+                onClick={() => setIsOpen(false)}
+                className="hover:bg-blue-700 p-2 rounded transition"
+              >
+                <X size={20} />
+              </button>
+            </div>
+          </div>
+
+          {/* Login Banner for Guests */}
+          {!isAuthenticated && (
+            <div className="bg-yellow-50 border-b border-yellow-200 p-3">
+              <div className="flex items-center justify-between">
+                <p className="text-xs text-yellow-800">
+                  Sign in for personalized help
+                </p>
+                <button
+                  onClick={handleLoginPrompt}
+                  className="flex items-center gap-1 bg-yellow-400 text-gray-800 px-3 py-1 rounded text-xs font-semibold hover:bg-yellow-500 transition"
+                >
+                  <LogIn size={14} />
+                  Sign In
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Messages */}
+          <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-gray-50">
+            {messages.map((msg, idx) => (
+              <div key={idx}>
+                <div
+                  className={`flex ${msg.isUser ? 'justify-end' : 'justify-start'}`}
+                >
+                  <div
+                    className={`max-w-[80%] p-3 rounded-lg ${
+                      msg.isUser
+                        ? 'bg-blue-600 text-white rounded-br-none'
+                        : 'bg-white text-gray-800 rounded-bl-none shadow'
+                    }`}
+                  >
+                    <p className="text-sm whitespace-pre-wrap">{msg.text}</p>
+                    <p
+                      className={`text-xs mt-1 ${
+                        msg.isUser ? 'text-blue-100' : 'text-gray-500'
+                      }`}
+                    >
+                      {msg.timestamp.toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit'
+                      })}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Suggested Actions */}
+                {!msg.isUser && msg.suggestedActions && (
+                  <div className="flex flex-wrap gap-2 mt-2 ml-2">
+                    {msg.suggestedActions.map((action, i) => (
+                      <button
+                        key={i}
+                        onClick={() => handleSuggestedAction(action)}
+                        className="text-xs bg-blue-100 text-blue-700 px-3 py-1 rounded-full hover:bg-blue-200 transition"
+                      >
+                        {action}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+
+            {isLoading && (
+              <div className="flex justify-start">
+                <div className="bg-white text-gray-800 p-3 rounded-lg rounded-bl-none shadow">
+                  <Loader className="animate-spin" size={20} />
+                </div>
+              </div>
+            )}
+            <div ref={messagesEndRef} />
+          </div>
+
+          {/* Input */}
+          <form onSubmit={handleSendMessage} className="p-4 border-t">
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={inputMessage}
+                onChange={(e) => setInputMessage(e.target.value)}
+                placeholder="Type your message..."
+                className="flex-1 px-4 py-2 border rounded-full focus:outline-none focus:ring-2 focus:ring-blue-600"
+                disabled={isLoading}
+              />
+              <button
+                type="submit"
+                disabled={isLoading || !inputMessage.trim()}
+                className="bg-blue-600 text-white p-2 rounded-full hover:bg-blue-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Send size={20} />
+              </button>
+            </div>
+            {!isAuthenticated && (
+              <p className="text-xs text-gray-500 mt-2 text-center">
+                💬 Chatting as guest
+              </p>
+            )}
+          </form>
+        </div>
+      )}
+    </>
+  );
+};
+
+export default Chatbot;

@@ -1,19 +1,22 @@
+// src/App.js
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
-import { CartProvider } from './context/CartContext';
 import { AuthProvider } from './context/AuthContext';
 import { ProductProvider } from './context/ProductContext';
+import { CartProvider } from './context/CartContext';
+import { OrderProvider } from './context/OrderContext';  
+import { PaymentProvider } from './context/PaymentContext';  
 
 import Home from './pages/Home';
+import Login from './pages/Login';
 import ProductList from './pages/ProductList';
 import ProductDetail from './pages/ProductDetail';
 import Cart from './pages/Cart';
 import Checkout from './pages/Checkout';
-import Login from './pages/Login';
-import Profile from './pages/Profile';
 import Orders from './pages/Orders';
+import Profile from './pages/Profile';
+import Chatbot from './components/Chatbot'; // Add this
 
-import './App.css';
 
 function App() {
   return (
@@ -21,18 +24,21 @@ function App() {
       <AuthProvider>
         <ProductProvider>
           <CartProvider>
-            <div className="App">
-              <Routes>
-                <Route path="/" element={<Home />} />
-                <Route path="/products" element={<ProductList />} />
-                <Route path="/product/:id" element={<ProductDetail />} />
-                <Route path="/cart" element={<Cart />} />
-                <Route path="/checkout" element={<Checkout />} />
-                <Route path="/login" element={<Login />} />
-                <Route path="/profile" element={<Profile />} />
-                <Route path="/orders" element={<Orders />} />
-              </Routes>
-            </div>
+            <OrderProvider>
+              <PaymentProvider>
+                <Routes>
+                  <Route path="/" element={<Home />} />
+                  <Route path="/login" element={<Login />} />
+                  <Route path="/products" element={<ProductList />} />
+                  <Route path="/product/:id" element={<ProductDetail />} />
+                  <Route path="/cart" element={<Cart />} />
+                  <Route path="/checkout" element={<Checkout />} />
+                  <Route path="/orders" element={<Orders />} />
+                  <Route path="/profile" element={<Profile />} />
+                </Routes>
+                <Chatbot />
+              </PaymentProvider>
+            </OrderProvider>
           </CartProvider>
         </ProductProvider>
       </AuthProvider>

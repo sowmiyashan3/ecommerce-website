@@ -2,6 +2,7 @@ package com.mart_clone.cart_service.controller;
 
 import com.mart_clone.cart_service.dto.AddToCartRequest;
 import com.mart_clone.cart_service.dto.CartDTO;
+import com.mart_clone.cart_service.dto.MessageResponse;
 import com.mart_clone.cart_service.service.CartService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -10,7 +11,6 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping
 @RequiredArgsConstructor
-@CrossOrigin(origins = "http://localhost:3000", allowCredentials = "true")
 public class CartController {
     
     private final CartService cartService;
@@ -47,5 +47,10 @@ public class CartController {
     public ResponseEntity<Void> clearCart(@PathVariable Long userId) {
         cartService.clearCart(userId);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/health")
+    public ResponseEntity<MessageResponse> health() {
+        return ResponseEntity.ok(new MessageResponse("Cart service is running"));
     }
 }

@@ -26,11 +26,6 @@ public class Order {
     @Column(name = "user_id", nullable = false)
     private Long userId;
     
-    @Enumerated(EnumType.STRING)
-    @Column(name = "order_status", nullable = false)
-    @Builder.Default
-    private OrderStatus orderStatus = OrderStatus.PENDING;
-    
     @Column(name = "total_amount", nullable = false, precision = 10, scale = 2)
     private BigDecimal totalAmount;
     
@@ -45,11 +40,4 @@ public class Order {
     @Builder.Default
     private List<OrderItem> items = new ArrayList<>();
     
-    public enum OrderStatus {
-        PENDING,
-        PROCESSING,
-        IN_TRANSIT,
-        DELIVERED,
-        CANCELLED
-    }
 }

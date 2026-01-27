@@ -13,6 +13,14 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.ResponseEntity;
+
+
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -40,8 +48,8 @@ public class CartService {
             .orElseGet(() -> createNewCart(userId));
         
         // Get product details
-        String productUrl = "http://product-service/api/products/" + request.getProductId();
-        ProductDTO product = restTemplate.getForObject(productUrl, ProductDTO.class);
+        String productUrl = "https://internal.thangamart.co.in/api/products/" + request.getProductId();
+        ProductDTO product = fetchProductWithAuth(productUrl);
         
         if (product == null) {
             throw new RuntimeException("Product not found");
@@ -149,8 +157,8 @@ public class CartService {
     
     private CartItemDTO convertItemToDTO(CartItem item) {
         // Get product details
-        String productUrl = "http://product-service/api/products/" + item.getProductId();
-        ProductDTO product = restTemplate.getForObject(productUrl, ProductDTO.class);
+        String productUrl = "https://internal.thangamart.co.in/api/products/" + item.getProductId();
+        ProductDTO product = fetchProductWithAuth(productUrl);
         
         BigDecimal subtotal = item.getPriceAtTime()
             .multiply(BigDecimal.valueOf(item.getQuantity()));
@@ -165,4 +173,34 @@ public class CartService {
             .subtotal(subtotal)
             .build();
     }
+
+    private ProductDTO fetchProductWithAuth(String url) {
+        String token = getJwtToken();
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(token);
+
+        HttpEntity<Void> entity = new HttpEntity<>(headers);
+
+        ResponseEntity<ProductDTO> response =
+                restTemplate.exchange(
+                    url,
+                    HttpMethod.GET,
+                    entity,
+                    ProductDTO.class
+                );
+
+        return response.getBody();
+    }
+
+    private String getJwtToken() {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+
+        if (auth instanceof JwtAuthenticationToken jwtAuth) {
+            return jwtAuth.getToken().getTokenValue();
+        }
+        return null;
+    }
+
+
 }

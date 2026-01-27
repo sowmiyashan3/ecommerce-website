@@ -10,13 +10,14 @@ const Orders = () => {
   const { orders, loadUserOrders, isLoading } = useOrders();
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    const fetchOrders = useCallback(async () => {
+  const fetchOrders = useCallback(async () => {
       const result = await loadUserOrders();
       if (!result.success) {
         setError(result.error || 'Failed to load orders');
       }
-    },[ loadUserOrders]);
+  },[ loadUserOrders]);
+
+  useEffect(() => {
     fetchOrders();
   }, [fetchOrders]);
 

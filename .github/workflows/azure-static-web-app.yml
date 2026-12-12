@@ -1,42 +1,63 @@
-name: Build and Deploy React App to Azure Static Web Apps
+name: Build, test and deploy
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened, closed]
-    branches:
-      - main
+    types: [opened, synchronize, reopened]
+    branches: [main]
 
 jobs:
-  build_and_deploy:
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action != 'closed')
+  backend:
+    name: Backend build and tests
     runs-on: ubuntu-latest
-    name: Build and Deploy Job
-
+    defaults:
+      run:
+        working-directory: backend
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+      - name: Build and run tests (in-memory database, no AWS needed)
+        run: mvn -B verify
+
+  frontend:
+    name: Frontend build, test and deploy
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend/app
+    steps:
+      - uses: actions/checkout@v4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 18
+          node-version: 22   # Node 18 and 20 are end-of-life
+          cache: npm
+          cache-dependency-path: frontend/app/package-lock.json
 
-      - name: Install Dependencies
-        working-directory: frontend/app
-        run: npm install
+      - name: Install dependencies
+        run: npm ci
 
-      - name: Build React App
-        working-directory: frontend/app
+      - name: Run tests
+        run: npm test -- --watchAll=false
+
+      - name: Build React app
         run: npm run build
+        env:
+          # Set this in GitHub: Settings > Secrets and variables > Actions > Variables
+          REACT_APP_API_URL: ${{ vars.REACT_APP_API_URL }}
 
       - name: Deploy to Azure Static Web Apps
+        if: github.event_name == 'push'
         uses: Azure/static-web-apps-deploy@v1
         with:
           azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
           repo_token: ${{ secrets.GITHUB_TOKEN }}
-          action: "upload"
-          app_location: "frontend/app"
-          output_location: "build"
+          action: upload
+          app_location: frontend/app/build
+          skip_app_build: true

@@ -1,5 +1,5 @@
 // src/context/ProductContext.js
-import React, { useCallback, createContext, useContext, useState, useEffect } from 'react';
+import React, { useCallback, createContext, useContext, useState, useEffect, useMemo } from 'react';
 import { productService } from '../services/productService';
 
 const ProductContext = createContext();
@@ -14,8 +14,7 @@ export const useProducts = () => {
 
 export const ProductProvider = ({ children }) => {
   const [products, setProducts] = useState([]);
-  const [filteredProducts, setFilteredProducts] = useState([]);
-  const [categories] = useState(['All', 'Electronics', 'Home', 'Sports']);
+  const [categoryList, setCategoryList] = useState([]); // [{ id, name }] from the API
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -23,113 +22,80 @@ export const ProductProvider = ({ children }) => {
   const [currentPage, setCurrentPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
 
-  // Load products from backend
+  // Categories come from the backend instead of a hard-coded list.
+  useEffect(() => {
+    productService.getCategories()
+      .then(setCategoryList)
+      .catch((err) => console.error('Failed to load categories:', err));
+  }, []);
+
   const loadProducts = useCallback(async () => {
     setIsLoading(true);
     setError(null);
     try {
+      const category = categoryList.find((c) => c.name === selectedCategory);
       let response;
       if (searchQuery) {
         response = await productService.searchProducts(searchQuery, currentPage, 20);
+      } else if (category) {
+        response = await productService.getProductsByCategory(category.id, currentPage, 20);
       } else {
         response = await productService.getAllProducts(currentPage, 20);
       }
-      
-      // Handle paginated response
-      if (response.content) {
-        setProducts(response.content);
-        setFilteredProducts(response.content);
-        setTotalPages(response.totalPages || 0);
-      } else if (Array.isArray(response)) {
-        // Handle array response (for deals)
-        setProducts(response);
-        setFilteredProducts(response);
-      }
-    } catch (error) {
-      console.error('Failed to load products:', error);
+      setProducts(response.content || []);
+      setTotalPages(response.totalPages || 0);
+    } catch (err) {
+      console.error('Failed to load products:', err);
       setError('Failed to load products');
       setProducts([]);
-      setFilteredProducts([]);
     } finally {
       setIsLoading(false);
     }
-  }, [currentPage, searchQuery]);
+  }, [currentPage, searchQuery, selectedCategory, categoryList]);
 
-  // Load products when page or search changes
   useEffect(() => {
     loadProducts();
-  }, [currentPage, searchQuery, loadProducts]);
+  }, [loadProducts]);
 
+  const getProductById = useCallback((id) => productService.getProductById(id), []);
 
-
-  // Get product by ID
-  const getProductById = async (id) => {
-    try {
-      const product = await productService.getProductById(id);
-      return product;
-    } catch (error) {
-      console.error('Failed to get product:', error);
-      throw error;
-    }
-  };
-
-  // Search products
-  const searchProducts = (query) => {
+  const searchProducts = useCallback((query) => {
     setSearchQuery(query);
-    setCurrentPage(0); // Reset to first page on new search
-  };
-
-  // Set category
-  const setCategory = async (category) => {
-    setSelectedCategory(category);
-    setSearchQuery(''); // Clear search when changing category
+    setSelectedCategory('All');
     setCurrentPage(0);
-    
-    if (category === 'All') {
-      loadProducts();
-    } else {
-      // You can implement category filtering here
-      // For now, we'll just load all products
-      loadProducts();
-    }
-  };
+  }, []);
 
-  // Get flash deals
-  const getFlashDeals = async () => {
+  const clearSearch = useCallback(() => setSearchQuery(''), []);
+
+  const setCategory = useCallback((category) => {
+    setSelectedCategory(category);
+    setSearchQuery('');
+    setCurrentPage(0);
+  }, []);
+
+  const getFlashDeals = useCallback(async () => {
     try {
-      const deals = await productService.getTopDeals(4);
-      return deals;
-    } catch (error) {
-      console.error('Failed to load flash deals:', error);
+      return await productService.getTopDeals(4);
+    } catch (err) {
+      console.error('Failed to load flash deals:', err);
       return [];
     }
-  };
+  }, []);
 
-  // Get top deals
-  const getTopDeals = async () => {
+  const getTopDeals = useCallback(async () => {
     try {
-      const deals = await productService.getTopDeals(6);
-      return deals;
-    } catch (error) {
-      console.error('Failed to load top deals:', error);
+      return await productService.getTopDeals(8);
+    } catch (err) {
+      console.error('Failed to load top deals:', err);
       return [];
     }
-  };
+  }, []);
 
-  // Get products by category
-  const getProductsByCategory = async (categoryId, page = 0, size = 20) => {
-    try {
-      const response = await productService.getProductsByCategory(categoryId, page, size);
-      return response;
-    } catch (error) {
-      console.error('Failed to get products by category:', error);
-      return { content: [], totalPages: 0 };
-    }
-  };
+  const categories = useMemo(() => ['All', ...categoryList.map((c) => c.name)], [categoryList]);
 
   const value = {
     products,
-    filteredProducts,
+    filteredProducts: products,
     categories,
     selectedCategory,
     searchQuery,
@@ -139,10 +105,10 @@ export const ProductProvider = ({ children }) => {
     totalPages,
     getProductById,
     searchProducts,
+    clearSearch,
     setCategory,
     getFlashDeals,
     getTopDeals,
-    getProductsByCategory,
     setCurrentPage,
     loadProducts,
   };

@@ -42,22 +42,5 @@ export const orderService = {
     } catch (error) {
       throw error.response?.data || { message: 'Failed to fetch order' };
     }
-  },
-
-  /**
-   * Update order status
-   * @param {number} orderId - Order ID
-   * @param {string} status - New status
-   * @returns {Promise} Updated order
-   */
-  async updateOrderStatus(orderId, status) {
-    try {
-      const response = await api.patch(`/api/orders/${orderId}/status`, null, {
-        params: { status }
-      });
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || { message: 'Failed to update order status' };
-    }
   }
 };

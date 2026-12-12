@@ -4,6 +4,8 @@ import Header from '../components/Header';
 import Footer from '../components/Footer';
 import { useCart } from '../context/CartContext';
 import { Trash2, Plus, Minus } from 'lucide-react';
+import ProductImage from '../components/ProductImage';
+import { formatPrice } from '../utils/format';
 
 const Cart = () => {
   const navigate = useNavigate();
@@ -61,18 +63,15 @@ const Cart = () => {
                 className="bg-white rounded-lg shadow p-6 flex gap-6"
               >
                 {/* Product Image */}
-                <div className="flex-shrink-0 w-24 h-24 bg-gray-50 rounded flex items-center justify-center text-4xl">
-                  {item.image}
+                <div className="flex-shrink-0 w-24 h-24 bg-gray-50 rounded flex items-center justify-center">
+                  <ProductImage src={item.productImage} alt={item.productName} className="h-full w-full" />
                 </div>
 
                 {/* Product Info */}
                 <div className="flex-1">
                   <h3 className="font-bold text-lg text-gray-800 mb-2">
-                    {item.title}
+                    {item.productName}
                   </h3>
-                  <p className="text-sm text-gray-600 mb-3">
-                    {item.description}
-                  </p>
 
                   <div className="flex items-center gap-4">
                     {/* Quantity Controls */}
@@ -106,16 +105,11 @@ const Cart = () => {
                 {/* Price */}
                 <div className="text-right">
                   <div className="text-2xl font-bold text-blue-600 mb-2">
-                    ${(item.price * item.quantity).toFixed(2)}
+                    {formatPrice(item.subtotal)}
                   </div>
                   <div className="text-sm text-gray-500">
-                    ${item.price} each
+                    {formatPrice(item.price)} each
                   </div>
-                  {item.originalPrice && (
-                    <div className="text-sm text-gray-500 line-through">
-                      ${item.originalPrice}
-                    </div>
-                  )}
                 </div>
               </div>
             ))}
@@ -139,24 +133,19 @@ const Cart = () => {
               <div className="space-y-3 mb-6">
                 <div className="flex justify-between">
                   <span className="text-gray-600">Subtotal</span>
-                  <span className="font-semibold">${getCartTotal().toFixed(2)}</span>
+                  <span className="font-semibold">{formatPrice(getCartTotal())}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-gray-600">Shipping</span>
                   <span className="font-semibold text-green-600">FREE</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-600">Estimated Tax</span>
-                  <span className="font-semibold">
-                    ${(getCartTotal() * 0.0825).toFixed(2)}
-                  </span>
-                </div>
                 <div className="border-t pt-3 flex justify-between text-xl">
                   <span className="font-bold">Total</span>
                   <span className="font-bold text-blue-600">
-                    ${(getCartTotal() * 1.0825).toFixed(2)}
+                    {formatPrice(getCartTotal())}
                   </span>
                 </div>
+                <p className="text-xs text-gray-500">Prices include taxes. This is the amount you will be charged.</p>
               </div>
 
               <button

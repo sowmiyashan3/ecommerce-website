@@ -15,7 +15,8 @@ import Cart from './pages/Cart';
 import Checkout from './pages/Checkout';
 import Orders from './pages/Orders';
 import Profile from './pages/Profile';
-import Chatbot from './components/Chatbot'; // Add this
+import Chatbot from './components/Chatbot';
+import ProtectedRoute from './components/ProtectedRoute';
 
 
 function App() {
@@ -31,10 +32,10 @@ function App() {
                   <Route path="/login" element={<Login />} />
                   <Route path="/products" element={<ProductList />} />
                   <Route path="/product/:id" element={<ProductDetail />} />
-                  <Route path="/cart" element={<Cart />} />
-                  <Route path="/checkout" element={<Checkout />} />
-                  <Route path="/orders" element={<Orders />} />
-                  <Route path="/profile" element={<Profile />} />
+                  <Route path="/cart" element={<ProtectedRoute><Cart /></ProtectedRoute>} />
+                  <Route path="/checkout" element={<ProtectedRoute><Checkout /></ProtectedRoute>} />
+                  <Route path="/orders" element={<ProtectedRoute><Orders /></ProtectedRoute>} />
+                  <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
                 </Routes>
                 <Chatbot />
               </PaymentProvider>

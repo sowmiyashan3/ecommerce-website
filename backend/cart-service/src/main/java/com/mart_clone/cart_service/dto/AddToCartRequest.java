@@ -1,18 +1,8 @@
 package com.mart_clone.cart_service.dto;
 
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
 
-import java.math.BigDecimal;
-import java.util.List;
-
-@Data
-@Builder
-@NoArgsConstructor
-@AllArgsConstructor
-public class AddToCartRequest {
-    private Long productId;
-    private Integer quantity;
+public record AddToCartRequest(@NotNull Long productId, @NotNull @Min(1) @Max(99) Integer quantity) {
 }

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { authService } from '../services/authService';
 
 const AuthContext = createContext();
@@ -16,107 +16,55 @@ export const AuthProvider = ({ children }) => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
-    checkAuth();
+  // On page load, use the refresh cookie (if any) to log the user back in.
+  const checkAuth = useCallback(async () => {
+    setIsLoading(true);
+    const restored = await authService.restoreSession();
+    setUser(restored);
+    setIsLoading(false);
   }, []);
 
-  const checkAuth = async () => {
-    setIsLoading(true);
-    try {
-      if (!authService.isAuthenticated()) {
-        setUser(null);
-        setIsLoading(false);
-        return;
-      }
-
-      const storedUser = authService.getStoredUser();
-      if (storedUser) {
-        setUser(storedUser);
-      }
-
-      const response = await authService.validateSession();
-      if (response.valid && response.user) {
-        setUser(response.user);
-        localStorage.setItem('user', JSON.stringify(response.user));
-        setError(null);
-      } else {
-        setUser(null);
-        localStorage.removeItem('accessToken');
-        localStorage.removeItem('refreshToken');
-        localStorage.removeItem('user');
-      }
-    } catch (error) {
-      console.error('Auth check failed:', error);
-      setUser(null);
-      localStorage.removeItem('accessToken');
-      localStorage.removeItem('refreshToken');
-      localStorage.removeItem('user');
-      setError(null);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  useEffect(() => {
+    checkAuth();
+    const onLogout = () => setUser(null);
+    window.addEventListener('auth:logout', onLogout);
+    return () => window.removeEventListener('auth:logout', onLogout);
+  }, [checkAuth]);
 
   const register = async (userData) => {
-    setIsLoading(true);
     setError(null);
     try {
       const response = await authService.register(userData);
       setUser(response.user);
       return { success: true, user: response.user };
-    } catch (error) {
-      const errorMessage = error.message || 'Registration failed';
-      setError(errorMessage);
-      return { success: false, error: errorMessage };
-    } finally {
-      setIsLoading(false);
+    } catch (err) {
+      const message = err.message || 'Registration failed';
+      setError(message);
+      return { success: false, error: message };
     }
   };
 
   const login = async (email, password) => {
-    setIsLoading(true);
     setError(null);
     try {
       const response = await authService.login(email, password);
       setUser(response.user);
       return { success: true, user: response.user };
-    } catch (error) {
-      const errorMessage = error.message || 'Login failed';
-      setError(errorMessage);
-      return { success: false, error: errorMessage };
-    } finally {
-      setIsLoading(false);
+    } catch (err) {
+      const message = err.message || 'Login failed';
+      setError(message);
+      return { success: false, error: message };
     }
   };
 
   const logout = async () => {
-    setIsLoading(true);
-    try {
-      await authService.logout();
-      setUser(null);
-      setError(null);
-    } catch (error) {
-      console.error('Logout failed:', error);
-      setUser(null);
-    } finally {
-      setIsLoading(false);
-    }
+    await authService.logout();
+    setUser(null);
+    setError(null);
   };
 
   const updateProfile = (updatedData) => {
-    const updatedUser = { ...user, ...updatedData };
-    setUser(updatedUser);
-    localStorage.setItem('user', JSON.stringify(updatedUser));
-  };
-
-  const refreshToken = async () => {
-    try {
-      await authService.refreshToken();
-    } catch (error) {
-      console.error('Token refresh failed:', error);
-      setUser(null);
-      throw error;
-    }
+    setUser((current) => ({ ...current, ...updatedData }));
   };
 
   const value = {
@@ -127,7 +75,6 @@ export const AuthProvider = ({ children }) => {
     register,
     logout,
     updateProfile,
-    refreshToken,
     checkAuth,
     isAuthenticated: !!user,
   };

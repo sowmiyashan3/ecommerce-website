@@ -1,14 +1,13 @@
 package com.mart_clone.user_service.model;
 
+import lombok.*;
+
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
 
 @Entity
 @Table(name = "user_addresses")
-@Data
+@Getter
+@Setter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -38,5 +37,6 @@ public class UserAddress {
     private String country;
     
     @Column(name = "is_default")
+    @Builder.Default
     private Boolean isDefault = false;
 }

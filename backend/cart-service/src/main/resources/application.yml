@@ -1,0 +1,34 @@
+server:
+  port: ${SERVER_PORT:8084}
+  servlet:
+    context-path: /api/cart   # ALB rule: /api/cart/* -> cart-service. Health check: /api/cart/health
+  forward-headers-strategy: framework
+  tomcat:
+    redirect-context-root: false   # so POST /api/products is not redirected to /api/products/
+
+spring:
+  application:
+    name: cart-service
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/thangamart_cart?createDatabaseIfNotExist=true}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: ${JPA_DDL_AUTO:update}
+    open-in-view: false
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:}
+  services:
+    urls:
+      product: ${PRODUCT_SERVICE_URL:http://localhost:8083/api/products}
+  security:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

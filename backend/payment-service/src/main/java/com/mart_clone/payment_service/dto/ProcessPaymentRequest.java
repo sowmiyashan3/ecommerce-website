@@ -1,23 +1,23 @@
 package com.mart_clone.payment_service.dto;
 
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 
-import java.math.BigDecimal;
+/**
+ * There is no amount or userId here on purpose: the amount comes from the order and
+ * the user from the token (issue 12). Card details are only used by the (simulated)
+ * gateway and are never stored or logged.
+ */
+public record ProcessPaymentRequest(
+    @NotNull Long orderId,
+    @NotBlank String paymentMethod,
+    String cardNumber,
+    String cardName,
+    String expiryDate,
+    String cvv) {
 
-@Data
-@Builder
-@NoArgsConstructor
-@AllArgsConstructor
-public class ProcessPaymentRequest {
-    private Long orderId;
-    private String paymentMethod;
-    private Long userId; 
-    private BigDecimal amount;
-    private String cardNumber;
-    private String cardName;
-    private String expiryDate;
-    private String cvv;
+    @Override
+    public String toString() {
+        return "ProcessPaymentRequest[orderId=" + orderId + ", paymentMethod=" + paymentMethod + "]";
+    }
 }

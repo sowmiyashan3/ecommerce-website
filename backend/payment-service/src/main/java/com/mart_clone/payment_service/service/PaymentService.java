@@ -1,5 +1,10 @@
 package com.mart_clone.payment_service.service;
 
+import com.mart_clone.common.client.ServiceClient;
+import com.mart_clone.common.security.AuthenticatedUser;
+import com.mart_clone.common.security.CurrentUser;
+import com.mart_clone.common.web.ApiException;
+import com.mart_clone.payment_service.dto.OrderInfo;
 import com.mart_clone.payment_service.dto.PaymentDTO;
 import com.mart_clone.payment_service.dto.ProcessPaymentRequest;
 import com.mart_clone.payment_service.event.PaymentCompletedEvent;
@@ -9,111 +14,84 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 
 import java.time.LocalDateTime;
+import java.util.Map;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
-@Slf4j
 public class PaymentService {
-    
+
     private final PaymentRepository paymentRepository;
-    private final SqsPublisherService sqsPublisherService;
-    private final OrderStatusEventService orderStatusEventService;
+    private final ServiceClient serviceClient;
+    private final PaymentEventPublisher eventPublisher;
 
-    
-
-    
     @Transactional
     public PaymentDTO processPayment(ProcessPaymentRequest request) {
-        log.info("Processing payment for order {}", request.getOrderId());
-        
-        // Simulate payment processing
-        String transactionId = UUID.randomUUID().toString();
-        
-        Payment payment = Payment.builder()
-            .orderId(request.getOrderId())
-            .paymentMethod(Payment.PaymentMethod.valueOf(request.getPaymentMethod()))
-            .paymentStatus(Payment.PaymentStatus.PROCESSING)
-            .amount(request.getAmount())
-            .transactionId(transactionId)
-            .build();
-        
-        payment = paymentRepository.save(payment);
-        
-        // Simulate payment gateway call
-        boolean paymentSuccess = simulatePaymentGateway(request);
-        
-        if (paymentSuccess) {
-            payment.setPaymentStatus(Payment.PaymentStatus.COMPLETED);
-            log.info("Payment completed successfully for order {}", request.getOrderId());
-            
-            // 2️⃣ Write ORDER_PLACED to DynamoDB
-            orderStatusEventService.writeStatus(
-                    request.getOrderId(),
-                    request.getUserId(),
-                    "ORDER_PLACED"
-            );
-        } else {
-            payment.setPaymentStatus(Payment.PaymentStatus.FAILED);
-            log.error("Payment failed for order {}", request.getOrderId());
+        AuthenticatedUser user = CurrentUser.get();
+
+        // Ask order-service for the order (with the user's token, so it checks ownership).
+        OrderInfo order = serviceClient.get("order", "/" + request.orderId(), OrderInfo.class);
+        if (order == null) {
+            throw ApiException.notFound("Order not found");
         }
-        
-        payment = paymentRepository.save(payment);
-        
-        // Publish payment completed event to SQS
+        if (!"PENDING".equals(order.orderStatus())
+            || paymentRepository.existsByOrderIdAndPaymentStatus(order.id(), Payment.PaymentStatus.COMPLETED)) {
+            throw ApiException.conflict("This order is already paid or closed");
+        }
+
+        Payment.PaymentMethod method;
         try {
-            PaymentCompletedEvent event = buildPaymentCompletedEvent(payment, request);
-            sqsPublisherService.publishPaymentCompletedEvent(event);
-            log.info("Published payment completed event for order {}", request.getOrderId());
-        } catch (Exception e) {
-            log.error("Failed to publish payment completed event for order {}", 
-                     request.getOrderId(), e);
-            // Continue - don't fail the payment if event publishing fails
+            method = Payment.PaymentMethod.valueOf(request.paymentMethod());
+        } catch (IllegalArgumentException e) {
+            throw ApiException.badRequest("Unknown payment method");
         }
-        
-        return convertToDTO(payment);
+
+        boolean success = simulateGateway(request);
+
+        Payment payment = paymentRepository.save(Payment.builder()
+            .orderId(order.id())
+            .userId(user.userId())
+            .paymentMethod(method)
+            .amount(order.totalAmount())   // never trust an amount from the browser
+            .transactionId(UUID.randomUUID().toString())
+            .paymentStatus(success ? Payment.PaymentStatus.COMPLETED : Payment.PaymentStatus.FAILED)
+            .build());
+
+        // Tell order-service the result (service-to-service call with the internal key).
+        serviceClient.postInternal("order", "/internal/" + order.id() + "/status",
+            Map.of("status", success ? "PAID" : "PAYMENT_FAILED"), Void.class);
+
+        eventPublisher.publish(new PaymentCompletedEvent(payment.getId(), order.id(), user.userId(), user.email(),
+            payment.getAmount(), method.name(), payment.getPaymentStatus().name(), payment.getTransactionId(),
+            LocalDateTime.now(), success ? null : "Payment was declined"));
+
+        log.info("Payment {} for order {}: {}", payment.getId(), order.id(), payment.getPaymentStatus());
+        return toDto(payment);
     }
-    
-    private PaymentCompletedEvent buildPaymentCompletedEvent(
-            Payment payment, ProcessPaymentRequest request) {
-        return PaymentCompletedEvent.builder()
-            .paymentId(payment.getId())
-            .orderId(payment.getOrderId())
-            .userId(1L) // Fetch from order service
-            .userEmail("user@example.com") // Fetch from user service
-            .amount(payment.getAmount())
-            .paymentMethod(payment.getPaymentMethod().name())
-            .paymentStatus(payment.getPaymentStatus().name())
-            .transactionId(payment.getTransactionId())
-            .completedAt(LocalDateTime.now())
-            .errorMessage(payment.getPaymentStatus() == Payment.PaymentStatus.FAILED 
-                         ? "Payment processing failed" : null)
-            .build();
-    }
-    
+
+    @Transactional(readOnly = true)
     public PaymentDTO getPaymentByOrderId(Long orderId) {
-        return paymentRepository.findByOrderId(orderId)
-            .map(this::convertToDTO)
-            .orElseThrow(() -> new RuntimeException("Payment not found"));
+        // Checks the order belongs to the caller before showing its payment.
+        serviceClient.get("order", "/" + orderId, OrderInfo.class);
+        return paymentRepository.findFirstByOrderIdOrderByIdDesc(orderId)
+            .map(this::toDto)
+            .orElseThrow(() -> ApiException.notFound("Payment not found"));
     }
-    
-    private boolean simulatePaymentGateway(ProcessPaymentRequest request) {
-        // Simulate payment processing - always success for now
-        // In real scenario, integrate with actual payment gateway
-        return true;
+
+    /**
+     * Stand-in for a real gateway (Stripe, Razorpay...). Declines card numbers ending
+     * in 0000 so you can test the failure path. Replace before taking real money.
+     */
+    private boolean simulateGateway(ProcessPaymentRequest request) {
+        String card = request.cardNumber() == null ? "" : request.cardNumber().replaceAll("\\s", "");
+        return !card.endsWith("0000");
     }
-    
-    private PaymentDTO convertToDTO(Payment payment) {
-        return PaymentDTO.builder()
-            .id(payment.getId())
-            .orderId(payment.getOrderId())
-            .paymentMethod(payment.getPaymentMethod().name())
-            .paymentStatus(payment.getPaymentStatus().name())
-            .transactionId(payment.getTransactionId())
-            .amount(payment.getAmount())
-            .build();
+
+    private PaymentDTO toDto(Payment p) {
+        return new PaymentDTO(p.getId(), p.getOrderId(), p.getPaymentMethod().name(), p.getPaymentStatus().name(),
+            p.getTransactionId(), p.getAmount());
     }
 }

@@ -1,16 +1,14 @@
 package com.mart_clone.cart_service.model;
 
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
 
 import java.math.BigDecimal;
 
 @Entity
 @Table(name = "cart_items")
-@Data
+@Getter
+@Setter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -32,10 +30,4 @@ public class CartItem {
     @Column(name = "price_at_time", nullable = false, precision = 10, scale = 2)
     private BigDecimal priceAtTime;
     
-    // Transient fields for product details
-    @Transient
-    private String productName;
-    
-    @Transient
-    private String productImage;
 }

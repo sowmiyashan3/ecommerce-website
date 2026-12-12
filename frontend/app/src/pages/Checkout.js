@@ -5,6 +5,9 @@ import Footer from '../components/Footer';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { useOrders } from '../context/OrderContext';
+import { usePayment } from '../context/PaymentContext';
+import ProductImage from '../components/ProductImage';
+import { formatPrice } from '../utils/format';
 import { CreditCard, Truck, CheckCircle, AlertCircle, Clock } from 'lucide-react';
 
 const Checkout = () => {
@@ -12,6 +15,7 @@ const Checkout = () => {
   const { cartItems, getCartTotal, clearCart } = useCart();
   const { user } = useAuth();
   const { createOrder } = useOrders();
+  const { processPayment } = usePayment();
   const [currentStep, setCurrentStep] = useState(1);
   const [orderPlaced, setOrderPlaced] = useState(false);
   const [processing, setProcessing] = useState(false);
@@ -65,24 +69,18 @@ const Checkout = () => {
     setErrorMessage('');
 
     try {
-      // ONLY create the order - payment will be processed asynchronously
-      const orderItems = cartItems.map(item => ({
-        productId: item.productId,
-        quantity: item.quantity,
-        price: item.price
-      }));
-
+      // 1. Create the order. Prices are worked out by the server, not sent from here.
       const orderResult = await createOrder({
-        shippingAddressId: null,
-        items: orderItems,
-        // Pass payment info for Lambda to use
-        paymentInfo: {
-          cardNumber: paymentInfo.cardNumber,
-          cardName: paymentInfo.cardName,
-          expiryDate: paymentInfo.expiryDate,
-          cvv: paymentInfo.cvv
+        items: cartItems.map(item => ({ productId: item.productId, quantity: item.quantity })),
+        shippingAddress: {
+          fullName: shippingInfo.fullName,
+          phone: shippingInfo.phone,
+          addressLine1: shippingInfo.address,
+          city: shippingInfo.city,
+          state: shippingInfo.state,
+          zipCode: shippingInfo.zipCode,
+          country: 'India',
         },
-        shippingInfo: shippingInfo
       });
 
       if (!orderResult.success) {
@@ -91,14 +89,25 @@ const Checkout = () => {
         return;
       }
 
-      // Order created successfully - payment will be processed by Lambda
+      // 2. Pay for it. The amount is taken from the order on the server.
+      const paymentResult = await processPayment({
+        orderId: orderResult.order.id,
+        paymentMethod: 'CREDIT_CARD',
+        cardNumber: paymentInfo.cardNumber,
+        cardName: paymentInfo.cardName,
+        expiryDate: paymentInfo.expiryDate,
+        cvv: paymentInfo.cvv,
+      });
+
+      if (!paymentResult.success || paymentResult.payment.paymentStatus !== 'COMPLETED') {
+        setErrorMessage('Your order was saved but the payment did not go through. You can see it under My Orders.');
+        setProcessing(false);
+        return;
+      }
+
       setOrderPlaced(true);
-      
-      // Clear cart after successful order
-      setTimeout(async () => {
-        await clearCart();
-        navigate('/orders');
-      }, 4000);
+      await clearCart();
+      setTimeout(() => navigate('/orders'), 3000);
 
     } catch (error) {
       console.error('Order placement error:', error);
@@ -128,10 +137,10 @@ const Checkout = () => {
             <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 my-6">
               <Clock className="mx-auto mb-2 text-blue-600" size={32} />
               <p className="text-blue-800 text-sm font-semibold">
-                Payment Processing
+                Payment received
               </p>
               <p className="text-blue-600 text-xs mt-1">
-                Your payment is being processed. You'll receive an email confirmation shortly.
+                Thanks! Your payment went through and your order is confirmed.
               </p>
             </div>
             <p className="text-gray-600 mb-8">
@@ -440,18 +449,14 @@ const Checkout = () => {
                     {cartItems.map((item) => (
                       <div key={item.id} className="flex gap-4 mb-4">
                         <div className="w-16 h-16 bg-gray-50 rounded flex items-center justify-center">
-                          {item.productImage ? (
-                            <img src={item.productImage} alt={item.productName} className="w-full h-full object-cover rounded" />
-                          ) : (
-                            <span className="text-2xl">📦</span>
-                          )}
+                          <ProductImage src={item.productImage} alt={item.productName} className="w-full h-full rounded" />
                         </div>
                         <div className="flex-1">
                           <p className="font-semibold">{item.productName || 'Product'}</p>
                           <p className="text-sm text-gray-600">Qty: {item.quantity}</p>
                         </div>
                         <div className="text-right">
-                          <p className="font-bold">${(item.price * item.quantity).toFixed(2)}</p>
+                          <p className="font-bold">{formatPrice(item.subtotal)}</p>
                         </div>
                       </div>
                     ))}
@@ -479,22 +484,16 @@ const Checkout = () => {
               <div className="space-y-3 mb-6">
                 <div className="flex justify-between">
                   <span className="text-gray-600">Subtotal</span>
-                  <span className="font-semibold">${getCartTotal().toFixed(2)}</span>
+                  <span className="font-semibold">{formatPrice(getCartTotal())}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-gray-600">Shipping</span>
                   <span className="font-semibold text-green-600">FREE</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-600">Tax</span>
-                  <span className="font-semibold">
-                    ${(getCartTotal() * 0.0825).toFixed(2)}
-                  </span>
-                </div>
                 <div className="border-t pt-3 flex justify-between text-xl">
                   <span className="font-bold">Total</span>
                   <span className="font-bold text-blue-600">
-                    ${(getCartTotal() * 1.0825).toFixed(2)}
+                    {formatPrice(getCartTotal())}
                   </span>
                 </div>
               </div>
@@ -508,7 +507,7 @@ const Checkout = () => {
                         : 'Product'
                       } x{item.quantity}
                     </span>
-                    <span>${(item.price * item.quantity).toFixed(2)}</span>
+                    <span>{formatPrice(item.subtotal)}</span>
                   </div>
                 ))}
               </div>

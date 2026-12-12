@@ -10,17 +10,11 @@ const ProductList = () => {
 
     const handleCategoryChange = (category) => {
     setCategory(category);
-    // Clear search query when changing category
-    if (clearSearch) {
-      clearSearch();
-    }
   };
 
   const handleClearFilters = () => {
     setCategory('All');
-    if (clearSearch) {
-      clearSearch();
-    }
+    clearSearch();
   };
 
   return (

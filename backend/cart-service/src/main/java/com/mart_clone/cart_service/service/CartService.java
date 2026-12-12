@@ -8,144 +8,106 @@ import com.mart_clone.cart_service.model.Cart;
 import com.mart_clone.cart_service.model.CartItem;
 import com.mart_clone.cart_service.repository.CartItemRepository;
 import com.mart_clone.cart_service.repository.CartRepository;
+import com.mart_clone.common.client.ServiceClient;
+import com.mart_clone.common.web.ApiException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.client.RestTemplate;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.ResponseEntity;
-
-
 
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
-@Slf4j
 public class CartService {
-    
+
     private final CartRepository cartRepository;
     private final CartItemRepository cartItemRepository;
-    private final RestTemplate restTemplate;
-    
+    /** Talks to product-service; the URL comes from config, not a hard-coded domain. */
+    private final ServiceClient serviceClient;
+
+    @Transactional
     public CartDTO getCart(Long userId) {
-        Cart cart = cartRepository.findByUserIdAndStatus(userId, Cart.CartStatus.ACTIVE)
-            .orElseGet(() -> createNewCart(userId));
-        
-        return convertToDTO(cart);
+        return toDto(activeCart(userId));
     }
-    
+
     @Transactional
     public CartDTO addToCart(Long userId, AddToCartRequest request) {
-        Cart cart = cartRepository.findByUserIdAndStatus(userId, Cart.CartStatus.ACTIVE)
-            .orElseGet(() -> createNewCart(userId));
-        
-        // Get product details
-        String productUrl = "https://internal.thangamart.co.in/api/products/" + request.getProductId();
-        ProductDTO product = fetchProductWithAuth(productUrl);
-        
+        Cart cart = activeCart(userId);
+        ProductDTO product = fetchProduct(request.productId());
         if (product == null) {
-            throw new RuntimeException("Product not found");
+            throw ApiException.notFound("Product not found");
         }
-        
-        // Check if item already in cart
-        CartItem item = cartItemRepository.findByCartIdAndProductId(cart.getId(), request.getProductId())
-            .orElse(null);
-        
+
+        CartItem item = cartItemRepository.findByCartIdAndProductId(cart.getId(), request.productId()).orElse(null);
         if (item != null) {
-            item.setQuantity(item.getQuantity() + request.getQuantity());
+            item.setQuantity(Math.min(item.getQuantity() + request.quantity(), 99));
+            item.setPriceAtTime(product.getPrice());
         } else {
             item = CartItem.builder()
                 .cart(cart)
-                .productId(request.getProductId())
-                .quantity(request.getQuantity())
+                .productId(request.productId())
+                .quantity(request.quantity())
                 .priceAtTime(product.getPrice())
                 .build();
             cart.getItems().add(item);
         }
-        
         cartItemRepository.save(item);
-        cart = cartRepository.save(cart);
-        
-        return convertToDTO(cart);
+        return toDto(cart);
     }
-    
+
     @Transactional
     public CartDTO updateCartItem(Long userId, Long itemId, Integer quantity) {
-        Cart cart = cartRepository.findByUserIdAndStatus(userId, Cart.CartStatus.ACTIVE)
-            .orElseThrow(() -> new RuntimeException("Cart not found"));
-        
-        CartItem item = cartItemRepository.findById(itemId)
-            .orElseThrow(() -> new RuntimeException("Cart item not found"));
-        
-        if (!item.getCart().getId().equals(cart.getId())) {
-            throw new RuntimeException("Unauthorized");
-        }
-        
+        Cart cart = existingCart(userId);
+        CartItem item = itemInCart(cart, itemId);
         if (quantity <= 0) {
-            cartItemRepository.delete(item);
             cart.getItems().remove(item);
         } else {
             item.setQuantity(quantity);
-            cartItemRepository.save(item);
         }
-        
-        return convertToDTO(cart);
+        return toDto(cart);
     }
-    
+
     @Transactional
     public void removeCartItem(Long userId, Long itemId) {
-        Cart cart = cartRepository.findByUserIdAndStatus(userId, Cart.CartStatus.ACTIVE)
-            .orElseThrow(() -> new RuntimeException("Cart not found"));
-        
-        CartItem item = cartItemRepository.findById(itemId)
-            .orElseThrow(() -> new RuntimeException("Cart item not found"));
-        
-        if (!item.getCart().getId().equals(cart.getId())) {
-            throw new RuntimeException("Unauthorized");
-        }
-        
-        cartItemRepository.delete(item);
+        Cart cart = existingCart(userId);
+        CartItem item = itemInCart(cart, itemId);
         cart.getItems().remove(item);
     }
-    
+
     @Transactional
     public void clearCart(Long userId) {
-        Cart cart = cartRepository.findByUserIdAndStatus(userId, Cart.CartStatus.ACTIVE)
-            .orElseThrow(() -> new RuntimeException("Cart not found"));
-        
-        cart.getItems().clear();
-        cartRepository.save(cart);
+        cartRepository.findByUserIdAndStatus(userId, Cart.CartStatus.ACTIVE)
+            .ifPresent(cart -> cart.getItems().clear());
     }
-    
-    private Cart createNewCart(Long userId) {
-        Cart cart = Cart.builder()
-            .userId(userId)
-            .status(Cart.CartStatus.ACTIVE)
-            .build();
-        return cartRepository.save(cart);
+
+    private Cart activeCart(Long userId) {
+        return cartRepository.findByUserIdAndStatus(userId, Cart.CartStatus.ACTIVE)
+            .orElseGet(() -> cartRepository.save(Cart.builder().userId(userId).status(Cart.CartStatus.ACTIVE).build()));
     }
-    
-    private CartDTO convertToDTO(Cart cart) {
-        List<CartItemDTO> items = cart.getItems().stream()
-            .map(this::convertItemToDTO)
-            .collect(Collectors.toList());
-        
-        BigDecimal total = items.stream()
-            .map(CartItemDTO::getSubtotal)
-            .reduce(BigDecimal.ZERO, BigDecimal::add);
-        
-        Integer itemCount = items.stream()
-            .mapToInt(CartItemDTO::getQuantity)
-            .sum();
-        
+
+    private Cart existingCart(Long userId) {
+        return cartRepository.findByUserIdAndStatus(userId, Cart.CartStatus.ACTIVE)
+            .orElseThrow(() -> ApiException.notFound("Cart not found"));
+    }
+
+    private CartItem itemInCart(Cart cart, Long itemId) {
+        return cart.getItems().stream()
+            .filter(i -> i.getId().equals(itemId))
+            .findFirst()
+            .orElseThrow(() -> ApiException.notFound("Cart item not found"));
+    }
+
+    private ProductDTO fetchProduct(Long productId) {
+        return serviceClient.get("product", "/" + productId, ProductDTO.class);
+    }
+
+    private CartDTO toDto(Cart cart) {
+        List<CartItemDTO> items = cart.getItems().stream().map(this::toItemDto).toList();
+        BigDecimal total = items.stream().map(CartItemDTO::getSubtotal).reduce(BigDecimal.ZERO, BigDecimal::add);
+        int itemCount = items.stream().mapToInt(CartItemDTO::getQuantity).sum();
         return CartDTO.builder()
             .id(cart.getId())
             .userId(cart.getUserId())
@@ -154,53 +116,23 @@ public class CartService {
             .itemCount(itemCount)
             .build();
     }
-    
-    private CartItemDTO convertItemToDTO(CartItem item) {
-        // Get product details
-        String productUrl = "https://internal.thangamart.co.in/api/products/" + item.getProductId();
-        ProductDTO product = fetchProductWithAuth(productUrl);
-        
-        BigDecimal subtotal = item.getPriceAtTime()
-            .multiply(BigDecimal.valueOf(item.getQuantity()));
-        
+
+    private CartItemDTO toItemDto(CartItem item) {
+        ProductDTO product = null;
+        try {
+            product = fetchProduct(item.getProductId());
+        } catch (ApiException e) {
+            // Still show the cart if product-service is slow or the product was removed.
+            log.warn("Could not load product {} for cart: {}", item.getProductId(), e.getMessage());
+        }
         return CartItemDTO.builder()
             .id(item.getId())
             .productId(item.getProductId())
-            .productName(product != null ? product.getName() : "Unknown")
+            .productName(product != null ? product.getName() : "Unavailable product")
             .productImage(product != null ? product.getPrimaryImage() : null)
             .quantity(item.getQuantity())
             .price(item.getPriceAtTime())
-            .subtotal(subtotal)
+            .subtotal(item.getPriceAtTime().multiply(BigDecimal.valueOf(item.getQuantity())))
             .build();
     }
-
-    private ProductDTO fetchProductWithAuth(String url) {
-        String token = getJwtToken();
-
-        HttpHeaders headers = new HttpHeaders();
-        headers.setBearerAuth(token);
-
-        HttpEntity<Void> entity = new HttpEntity<>(headers);
-
-        ResponseEntity<ProductDTO> response =
-                restTemplate.exchange(
-                    url,
-                    HttpMethod.GET,
-                    entity,
-                    ProductDTO.class
-                );
-
-        return response.getBody();
-    }
-
-    private String getJwtToken() {
-        var auth = SecurityContextHolder.getContext().getAuthentication();
-
-        if (auth instanceof JwtAuthenticationToken jwtAuth) {
-            return jwtAuth.getToken().getTokenValue();
-        }
-        return null;
-    }
-
-
 }

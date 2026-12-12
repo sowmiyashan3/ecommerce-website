@@ -1,55 +1,54 @@
 package com.mart_clone.user_service.service;
 
+import com.mart_clone.common.client.ServiceClient;
+import com.mart_clone.common.web.ApiException;
 import com.mart_clone.user_service.dto.UserAddressDTO;
 import com.mart_clone.user_service.dto.UserProfileDTO;
 import com.mart_clone.user_service.model.UserAddress;
 import com.mart_clone.user_service.repository.UserAddressRepository;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.client.RestTemplate;
 
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
-@Slf4j
 public class UserService {
-    
+
     private final UserAddressRepository addressRepository;
-    private final RestTemplate restTemplate;
-    
+    private final ServiceClient serviceClient;
+
+    /**
+     * Name and email live in auth-service, addresses live here. We ask auth-service
+     * over HTTP (forwarding the user's token) and combine the two.
+     */
     public UserProfileDTO getUserProfile(Long userId) {
-        // Get user info from auth service
-        String authServiceUrl = "http://auth-service/api/auth/user/" + userId;
-        UserProfileDTO profile = restTemplate.getForObject(authServiceUrl, UserProfileDTO.class);
-        
-        // Add addresses
-        List<UserAddressDTO> addresses = getAddressesByUserId(userId);
-        profile.setAddresses(addresses);
-        
+        UserProfileDTO profile = serviceClient.get("auth", "/user/" + userId, UserProfileDTO.class);
+        if (profile == null) {
+            throw ApiException.notFound("User not found");
+        }
+        profile.setAddresses(getAddressesByUserId(userId));
         return profile;
     }
-    
+
     public List<UserAddressDTO> getAddressesByUserId(Long userId) {
-        return addressRepository.findByUserIdOrderByIsDefaultDesc(userId)
-            .stream()
+        return addressRepository.findByUserIdOrderByIsDefaultDesc(userId).stream()
             .map(this::convertToDTO)
-            .collect(Collectors.toList());
+            .toList();
     }
-    
+
+    public UserAddressDTO getAddress(Long userId, Long addressId) {
+        return convertToDTO(ownedAddress(userId, addressId));
+    }
+
     @Transactional
     public UserAddressDTO addAddress(Long userId, UserAddressDTO dto) {
-        // If this is set as default, unset other defaults
-        if (Boolean.TRUE.equals(dto.getIsDefault())) {
-            addressRepository.findByUserId(userId).forEach(addr -> {
-                addr.setIsDefault(false);
-                addressRepository.save(addr);
-            });
+        boolean makeDefault = Boolean.TRUE.equals(dto.getIsDefault())
+            || addressRepository.findByUserId(userId).isEmpty();
+        if (makeDefault) {
+            clearDefault(userId, null);
         }
-        
         UserAddress address = UserAddress.builder()
             .userId(userId)
             .addressLine1(dto.getAddressLine1())
@@ -58,55 +57,47 @@ public class UserService {
             .state(dto.getState())
             .zipCode(dto.getZipCode())
             .country(dto.getCountry())
-            .isDefault(dto.getIsDefault())
+            .isDefault(makeDefault)
             .build();
-        
-        address = addressRepository.save(address);
-        return convertToDTO(address);
+        return convertToDTO(addressRepository.save(address));
     }
-    
+
     @Transactional
     public UserAddressDTO updateAddress(Long userId, Long addressId, UserAddressDTO dto) {
-        UserAddress address = addressRepository.findById(addressId)
-            .orElseThrow(() -> new RuntimeException("Address not found"));
-        
-        if (!address.getUserId().equals(userId)) {
-            throw new RuntimeException("Unauthorized");
-        }
-        
+        UserAddress address = ownedAddress(userId, addressId);
         if (Boolean.TRUE.equals(dto.getIsDefault())) {
-            addressRepository.findByUserId(userId).forEach(addr -> {
-                if (!addr.getId().equals(addressId)) {
-                    addr.setIsDefault(false);
-                    addressRepository.save(addr);
-                }
-            });
+            clearDefault(userId, addressId);
         }
-        
         address.setAddressLine1(dto.getAddressLine1());
         address.setAddressLine2(dto.getAddressLine2());
         address.setCity(dto.getCity());
         address.setState(dto.getState());
         address.setZipCode(dto.getZipCode());
         address.setCountry(dto.getCountry());
-        address.setIsDefault(dto.getIsDefault());
-        
-        address = addressRepository.save(address);
-        return convertToDTO(address);
+        address.setIsDefault(Boolean.TRUE.equals(dto.getIsDefault()));
+        return convertToDTO(addressRepository.save(address));
     }
-    
+
     @Transactional
     public void deleteAddress(Long userId, Long addressId) {
-        UserAddress address = addressRepository.findById(addressId)
-            .orElseThrow(() -> new RuntimeException("Address not found"));
-        
-        if (!address.getUserId().equals(userId)) {
-            throw new RuntimeException("Unauthorized");
-        }
-        
-        addressRepository.delete(address);
+        addressRepository.delete(ownedAddress(userId, addressId));
     }
-    
+
+    /** Looks up an address and hides other users' addresses behind a 404. */
+    private UserAddress ownedAddress(Long userId, Long addressId) {
+        return addressRepository.findById(addressId)
+            .filter(a -> a.getUserId().equals(userId))
+            .orElseThrow(() -> ApiException.notFound("Address not found"));
+    }
+
+    private void clearDefault(Long userId, Long exceptId) {
+        addressRepository.findByUserId(userId).forEach(addr -> {
+            if (!addr.getId().equals(exceptId) && Boolean.TRUE.equals(addr.getIsDefault())) {
+                addr.setIsDefault(false);
+            }
+        });
+    }
+
     private UserAddressDTO convertToDTO(UserAddress address) {
         return UserAddressDTO.builder()
             .id(address.getId())

@@ -1,5 +1,5 @@
 // src/context/OrderContext.js
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useCallback, useContext, useState } from 'react';
 import { orderService } from '../services/orderService';
 import { useAuth } from './AuthContext';
 
@@ -28,9 +28,11 @@ export const OrderProvider = ({ children }) => {
     setIsLoading(true);
     setError(null);
     try {
+      // No userId or prices: the server takes the user from the login token
+      // and the prices from product-service.
       const order = await orderService.createOrder({
-        userId: user.id,
         shippingAddressId: orderData.shippingAddressId,
+        shippingAddress: orderData.shippingAddress,
         items: orderData.items
       });
       
@@ -45,9 +47,10 @@ export const OrderProvider = ({ children }) => {
     }
   };
 
-  // Load user's orders
-  const loadUserOrders = async () => {
-    if (!user?.id) return;
+  // Load user's orders. useCallback keeps the function stable; without it the
+  // Orders page re-fetched forever and stayed on the loading spinner.
+  const loadUserOrders = useCallback(async () => {
+    if (!user?.id) return { success: false, error: 'Not logged in' };
 
     setIsLoading(true);
     setError(null);
@@ -63,7 +66,7 @@ export const OrderProvider = ({ children }) => {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [user?.id]);
 
   // Get specific order
   const getOrder = async (orderId) => {
@@ -82,34 +85,13 @@ export const OrderProvider = ({ children }) => {
     }
   };
 
-  // Update order status
-  const updateOrderStatus = async (orderId, status) => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const order = await orderService.updateOrderStatus(orderId, status);
-      setOrders(prevOrders => 
-        prevOrders.map(o => o.id === orderId ? order : o)
-      );
-      return { success: true, order };
-    } catch (error) {
-      console.error('Failed to update order status:', error);
-      const errorMessage = error.message || 'Failed to update order status';
-      setError(errorMessage);
-      return { success: false, error: errorMessage };
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   const value = {
     orders,
     isLoading,
     error,
     createOrder,
     loadUserOrders,
-    getOrder,
-    updateOrderStatus
+    getOrder
   };
 
   return <OrderContext.Provider value={value}>{children}</OrderContext.Provider>;

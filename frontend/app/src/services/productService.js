@@ -71,6 +71,16 @@ export const productService = {
     }
   },
 
+  /** Get all categories: [{ id, name }] */
+  async getCategories() {
+    try {
+      const response = await api.get('/api/products/categories');
+      return response.data;
+    } catch (error) {
+      throw error.response?.data || { message: 'Failed to fetch categories' };
+    }
+  },
+
   /**
    * Get top deals
    * @param {number} limit - Number of deals to fetch

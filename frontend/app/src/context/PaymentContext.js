@@ -24,7 +24,6 @@ export const PaymentProvider = ({ children }) => {
       const payment = await paymentService.processPayment({
         orderId: paymentData.orderId,
         paymentMethod: paymentData.paymentMethod || 'CREDIT_CARD',
-        amount: paymentData.amount,
         cardNumber: paymentData.cardNumber,
         cardName: paymentData.cardName,
         expiryDate: paymentData.expiryDate,

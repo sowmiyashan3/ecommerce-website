@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
+import { formatPrice } from '../utils/format';
+import ProductImage from '../components/ProductImage';
 import { useOrders } from '../context/OrderContext';
 import { Package, Truck, CheckCircle, AlertCircle } from 'lucide-react';
 
@@ -24,6 +26,7 @@ const Orders = () => {
   const getStatusIcon = (status) => {
     switch (status) {
       case 'DELIVERED':
+      case 'PAID':
         return <CheckCircle className="text-green-600" size={24} />;
       case 'IN_TRANSIT':
         return <Truck className="text-blue-600" size={24} />;
@@ -38,6 +41,7 @@ const Orders = () => {
   const getStatusColor = (status) => {
     switch (status) {
       case 'DELIVERED':
+      case 'PAID':
         return 'bg-green-100 text-green-700';
       case 'IN_TRANSIT':
         return 'bg-blue-100 text-blue-700';
@@ -45,6 +49,7 @@ const Orders = () => {
       case 'PENDING':
         return 'bg-yellow-100 text-yellow-700';
       case 'CANCELLED':
+      case 'PAYMENT_FAILED':
         return 'bg-red-100 text-red-700';
       default:
         return 'bg-gray-100 text-gray-700';
@@ -52,7 +57,7 @@ const Orders = () => {
   };
 
   const formatStatus = (status) => {
-    return status.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase());
+    return (status || 'UNKNOWN').replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, l => l.toUpperCase());
   };
 
   if (isLoading) {
@@ -138,7 +143,7 @@ const Orders = () => {
                     </div>
                     <div>
                       <p className="text-sm text-gray-600">Total</p>
-                      <p className="font-bold text-blue-600">${order.totalAmount.toFixed(2)}</p>
+                      <p className="font-bold text-blue-600">{formatPrice(order.totalAmount)}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
@@ -162,8 +167,8 @@ const Orders = () => {
                       key={item.id}
                       className="flex items-center gap-4 pb-4 border-b last:border-b-0"
                     >
-                      <div className="w-20 h-20 bg-gray-50 rounded flex items-center justify-center text-4xl">
-                        📦
+                      <div className="w-20 h-20 bg-gray-50 rounded flex items-center justify-center">
+                        <ProductImage src={item.productImage} alt={item.productName} className="h-full w-full" />
                       </div>
                       <div className="flex-1">
                         <h3 className="font-semibold text-gray-800 mb-1">
@@ -175,7 +180,7 @@ const Orders = () => {
                       </div>
                       <div className="text-right">
                         <p className="font-bold text-blue-600">
-                          ${item.price.toFixed(2)}
+                          {formatPrice(item.price)}
                         </p>
                         <p className="text-sm text-gray-500">
                           per item

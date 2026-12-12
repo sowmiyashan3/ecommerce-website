@@ -50,7 +50,7 @@ export const CartProvider = ({ children }) => {
 
 
   // Add item to cart
-  const addToCart = async (product) => {
+  const addToCart = async (product, quantity = 1) => {
     if (!isAuthenticated || !user?.id) {
       alert('Please login to add items to cart');
       return { success: false, error: 'Not authenticated' };
@@ -62,7 +62,7 @@ export const CartProvider = ({ children }) => {
       const updatedCart = await cartService.addToCart(
         user.id,
         product.id,
-        1
+        quantity
       );
       setCart(updatedCart);
       return { success: true };

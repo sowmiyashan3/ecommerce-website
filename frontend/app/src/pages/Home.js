@@ -7,7 +7,7 @@ import { useProducts } from '../context/ProductContext';
 import { useNavigate } from 'react-router-dom';
 
 const Home = () => {
-  const { getFlashDeals, getTopDeals } = useProducts();
+  const { getFlashDeals, getTopDeals, setCategory, categories } = useProducts();
   const navigate = useNavigate();
   const [flashDeals, setFlashDeals] = useState([]);
   const [topDeals, setTopDeals] = useState([]);
@@ -47,6 +47,7 @@ const Home = () => {
   ];
 
   const handleCategoryClick = (categoryName) => {
+    setCategory(categories.includes(categoryName) ? categoryName : 'All');
     navigate('/products');
   };
 

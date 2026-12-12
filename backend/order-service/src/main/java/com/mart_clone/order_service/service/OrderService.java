@@ -1,11 +1,18 @@
 package com.mart_clone.order_service.service;
 
+import com.mart_clone.common.client.ServiceClient;
+import com.mart_clone.common.security.AuthenticatedUser;
+import com.mart_clone.common.security.CurrentUser;
+import com.mart_clone.common.web.ApiException;
+import com.mart_clone.order_service.dto.AddressInfo;
 import com.mart_clone.order_service.dto.CreateOrderRequest;
 import com.mart_clone.order_service.dto.OrderDTO;
 import com.mart_clone.order_service.dto.OrderItemDTO;
+import com.mart_clone.order_service.dto.ProductInfo;
 import com.mart_clone.order_service.event.OrderCreatedEvent;
 import com.mart_clone.order_service.model.Order;
 import com.mart_clone.order_service.model.OrderItem;
+import com.mart_clone.order_service.model.ShippingAddress;
 import com.mart_clone.order_service.repository.OrderRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -13,118 +20,134 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.Map;
+import java.util.Objects;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
-@Slf4j
 public class OrderService {
 
     private final OrderRepository orderRepository;
-    private final SqsPublisherService sqsPublisherService;
-    private final OrderStatusEventService orderStatusEventService;
+    private final ServiceClient serviceClient;
+    private final EventPublisher eventPublisher;
+    private final OrderStatusHistory statusHistory;
 
+    /**
+     * Places an order for the logged-in user.
+     * Shows both ways services share information:
+     *  - synchronous HTTP: prices from product-service, address from user-service;
+     *  - asynchronous event: OrderCreated goes to SQS for anything that reacts later.
+     */
     @Transactional
     public OrderDTO createOrder(CreateOrderRequest request) {
+        AuthenticatedUser user = CurrentUser.get();
 
-        BigDecimal total = request.getItems().stream()
-                .map(i -> i.getPrice().multiply(BigDecimal.valueOf(i.getQuantity())))
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        // Merge duplicate lines for the same product.
+        Map<Long, Integer> quantities = new LinkedHashMap<>();
+        request.items().forEach(i -> quantities.merge(i.productId(), i.quantity(), Integer::sum));
 
-        Order order = orderRepository.save(
-                Order.builder()
-                        .userId(request.getUserId())
-                        .totalAmount(total)
-                        .shippingAddressId(request.getShippingAddressId())
-                        .build()
-        );
+        Order order = Order.builder()
+            .userId(user.userId())
+            .status(Order.Status.PENDING)
+            .shippingAddressId(request.shippingAddressId())
+            .shippingAddress(resolveAddress(user.userId(), request))
+            .totalAmount(BigDecimal.ZERO)
+            .build();
 
-        List<OrderItem> items = request.getItems().stream()
-                .map(itemReq -> OrderItem.builder()
-                        .order(order)
-                        .productId(itemReq.getProductId())
-                        .quantity(itemReq.getQuantity())
-                        .price(itemReq.getPrice())
-                        .build())
-                .collect(Collectors.toList());
+        BigDecimal total = BigDecimal.ZERO;
+        for (Map.Entry<Long, Integer> line : quantities.entrySet()) {
+            ProductInfo product = serviceClient.get("product", "/" + line.getKey(), ProductInfo.class);
+            if (product == null || !Boolean.TRUE.equals(product.isActive())) {
+                throw ApiException.badRequest("Product " + line.getKey() + " is not available");
+            }
+            order.getItems().add(OrderItem.builder()
+                .order(order)
+                .productId(product.id())
+                .productName(product.name())
+                .productImage(product.primaryImage())
+                .quantity(line.getValue())
+                .price(product.price())
+                .build());
+            total = total.add(product.price().multiply(BigDecimal.valueOf(line.getValue())));
+        }
+        order.setTotalAmount(total);
+        order = orderRepository.save(order);
 
-        order.setItems(items);
+        statusHistory.record(order.getId(), user.userId(), order.getStatus().name(), "order-service");
+        eventPublisher.publishOrderCreated(new OrderCreatedEvent(order.getId(), user.userId(), user.email(),
+            order.getTotalAmount(), order.getCreatedAt(),
+            order.getItems().stream()
+                .map(i -> new OrderCreatedEvent.Item(i.getProductId(), i.getProductName(), i.getQuantity(), i.getPrice()))
+                .toList()));
 
-        // ✅ Write initial status to DynamoDB
-        orderStatusEventService.writeStatus(
-                order.getId(),
-                order.getUserId(),
-                "PENDING",
-                "order-service"
-        );
-
-        // Publish SQS event
-        sqsPublisherService.publishOrderCreatedEvent(
-                buildOrderCreatedEvent(order, request)
-        );
-
-        return convertToDTO(order);
+        log.info("Created order {} for user {} total {}", order.getId(), user.userId(), total);
+        return toDto(order);
     }
 
+    @Transactional(readOnly = true)
     public List<OrderDTO> getUserOrders(Long userId) {
-        return orderRepository.findByUserIdOrderByCreatedAtDesc(userId)
-                .stream()
-                .map(this::convertToDTO)
-                .collect(Collectors.toList());
+        return orderRepository.findByUserIdOrderByCreatedAtDesc(userId).stream().map(this::toDto).toList();
     }
 
-    public OrderDTO getOrderById(Long orderId) {
-        return orderRepository.findById(orderId)
-                .map(this::convertToDTO)
-                .orElseThrow(() -> new RuntimeException("Order not found"));
+    /** Returns the order only if it belongs to the caller (or the caller is an admin). */
+    @Transactional(readOnly = true)
+    public OrderDTO getOrderForCurrentUser(Long orderId) {
+        Order order = orderRepository.findById(orderId)
+            .orElseThrow(() -> ApiException.notFound("Order not found"));
+        AuthenticatedUser user = CurrentUser.get();
+        if (!Objects.equals(order.getUserId(), user.userId()) && !user.isAdmin()) {
+            throw ApiException.notFound("Order not found");
+        }
+        return toDto(order);
     }
 
-    public String getCurrentOrderStatus(Long orderId) {
-        return orderStatusEventService.getLatestStatus(orderId);
+    /** Called by payment-service (internal endpoint) after a payment attempt. */
+    @Transactional
+    public void updateStatus(Long orderId, String status) {
+        Order.Status newStatus;
+        try {
+            newStatus = Order.Status.valueOf(status);
+        } catch (IllegalArgumentException e) {
+            throw ApiException.badRequest("Unknown status " + status);
+        }
+        Order order = orderRepository.findById(orderId)
+            .orElseThrow(() -> ApiException.notFound("Order not found"));
+        if (order.getStatus() == Order.Status.PAID) {
+            throw ApiException.conflict("Order is already paid");
+        }
+        order.setStatus(newStatus);
+        statusHistory.record(orderId, order.getUserId(), newStatus.name(), "payment-service");
     }
 
-    private OrderDTO convertToDTO(Order order) {
-        String status = orderStatusEventService.getLatestStatus(order.getId());
+    private ShippingAddress resolveAddress(Long userId, CreateOrderRequest request) {
+        if (request.shippingAddressId() != null) {
+            AddressInfo a = serviceClient.get("user", "/" + userId + "/addresses/" + request.shippingAddressId(),
+                AddressInfo.class);
+            if (a == null) {
+                throw ApiException.badRequest("Shipping address not found");
+            }
+            String line1 = a.addressLine2() == null || a.addressLine2().isBlank()
+                ? a.addressLine1() : a.addressLine1() + ", " + a.addressLine2();
+            return ShippingAddress.builder().addressLine1(line1).city(a.city()).state(a.state())
+                .zipCode(a.zipCode()).country(a.country()).build();
+        }
+        CreateOrderRequest.Address a = request.shippingAddress();
+        if (a == null) {
+            throw ApiException.badRequest("A shipping address is required");
+        }
+        return ShippingAddress.builder().fullName(a.fullName()).phone(a.phone()).addressLine1(a.addressLine1())
+            .city(a.city()).state(a.state()).zipCode(a.zipCode()).country(a.country()).build();
+    }
 
+    private OrderDTO toDto(Order order) {
         List<OrderItemDTO> items = order.getItems().stream()
-                .map(item -> OrderItemDTO.builder()
-                        .id(item.getId())
-                        .productId(item.getProductId())
-                        .quantity(item.getQuantity())
-                        .price(item.getPrice())
-                        .build())
-                .collect(Collectors.toList());
-
-        return OrderDTO.builder()
-                .id(order.getId())
-                .userId(order.getUserId())
-                .orderStatus(status)
-                .totalAmount(order.getTotalAmount())
-                .createdAt(order.getCreatedAt())
-                .items(items)
-                .build();
-    }
-
-    private OrderCreatedEvent buildOrderCreatedEvent(Order order, CreateOrderRequest request) {
-
-        List<OrderCreatedEvent.OrderItemEvent> itemEvents =
-                order.getItems().stream()
-                        .map(item -> OrderCreatedEvent.OrderItemEvent.builder()
-                                .productId(item.getProductId())
-                                .productName("Product-" + item.getProductId())
-                                .quantity(item.getQuantity())
-                                .price(item.getPrice())
-                                .build())
-                        .collect(Collectors.toList());
-
-        return OrderCreatedEvent.builder()
-                .orderId(order.getId())
-                .userId(order.getUserId())
-                .userEmail("user@example.com")
-                .totalAmount(order.getTotalAmount())
-                .createdAt(order.getCreatedAt())
-                .items(itemEvents)
-                .build();
+            .map(i -> new OrderItemDTO(i.getId(), i.getProductId(), i.getProductName(), i.getProductImage(),
+                i.getQuantity(), i.getPrice()))
+            .toList();
+        return new OrderDTO(order.getId(), order.getUserId(), order.getStatus().name(), order.getTotalAmount(),
+            order.getCreatedAt(), items, order.getShippingAddress());
     }
 }

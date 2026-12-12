@@ -1,126 +1,102 @@
 package com.mart_clone.auth_service.controller;
 
-import com.mart_clone.auth_service.dto.*;
-import com.mart_clone.auth_service.service.JwtAuthService;
-import jakarta.servlet.http.HttpServletRequest;
+import com.mart_clone.auth_service.config.AuthProperties;
+import com.mart_clone.auth_service.dto.AuthResponse;
+import com.mart_clone.auth_service.dto.LoginRequest;
+import com.mart_clone.auth_service.dto.RegisterRequest;
+import com.mart_clone.auth_service.dto.UserDTO;
+import com.mart_clone.auth_service.service.AuthService;
+import com.mart_clone.auth_service.service.RefreshTokenService;
+import com.mart_clone.common.security.CurrentUser;
+import com.mart_clone.common.web.MessageResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Duration;
+
+/**
+ * Served under /api/auth (see server.servlet.context-path).
+ *
+ * Login flow:
+ *  1. POST /login (or /register) returns a short-lived access token in the body and
+ *     sets a long-lived refresh token as an HttpOnly cookie.
+ *  2. The frontend keeps the access token in memory and sends it as "Authorization: Bearer".
+ *  3. When it expires (or the page reloads), the frontend calls POST /refresh; the
+ *     browser sends the cookie and gets a new access token (and a new cookie).
+ *  4. POST /logout revokes the refresh token and clears the cookie.
+ */
 @RestController
-@RequestMapping
 @RequiredArgsConstructor
-@Slf4j
 public class AuthController {
-    
-    private final JwtAuthService authService;
-    
+
+    private final AuthService authService;
+    private final RefreshTokenService refreshTokenService;
+    private final AuthProperties properties;
+
     @PostMapping("/register")
-    public ResponseEntity<JwtAuthResponse> register(
-            @Valid @RequestBody RegisterRequest request,
-            HttpServletRequest httpRequest) {
-        
-        log.info("Register request received for email: {}", request.getEmail());
-        JwtAuthResponse response = authService.register(request, httpRequest);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
-    }
-    
-    @PostMapping("/login")
-    public ResponseEntity<JwtAuthResponse> login(
-            @Valid @RequestBody LoginRequest request,
-            HttpServletRequest httpRequest) {
-        
-        log.info("Login request received for email: {}", request.getEmail());
-        JwtAuthResponse response = authService.login(request, httpRequest);
-        return ResponseEntity.ok(response);
-    }
-    
-    @PostMapping("/refresh")
-    public ResponseEntity<JwtAuthResponse> refreshToken(
-            @Valid @RequestBody RefreshTokenRequest request) {
-        
-        log.info("Token refresh request received");
-        JwtAuthResponse response = authService.refreshToken(request.getRefreshToken());
-        return ResponseEntity.ok(response);
-    }
-    
-    @PostMapping("/logout")
-    public ResponseEntity<MessageResponse> logout(HttpServletRequest request) {
-        String token = extractToken(request);
-        
-        if (token != null) {
-            authService.logout(token);
-        }
-        
-        return ResponseEntity.ok(new MessageResponse("Logged out successfully"));
-    }
-    
-    @GetMapping("/me")
-    public ResponseEntity<UserDTO> getCurrentUser(HttpServletRequest request) {
-        String token = extractToken(request);
-        
-        if (token == null) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        }
-        
-        UserDTO user = authService.getCurrentUser(token);
-        return ResponseEntity.ok(user);
-    }
-    
-    @GetMapping("/user/{userId}")
-    public ResponseEntity<UserDTO> getUserById(@PathVariable Long userId) {
-        return ResponseEntity.ok(authService.getUserById(userId));
+    public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
+        AuthService.LoginResult result = authService.register(request);
+        return withCookie(ResponseEntity.status(HttpStatus.CREATED), result);
     }
 
-    @GetMapping("/validate")
-    public ResponseEntity<SessionValidationResponse> validateToken(
-            HttpServletRequest request) {
-        
-        String token = extractToken(request);
-        
-        if (token == null) {
-            return ResponseEntity.ok(
-                SessionValidationResponse.builder()
-                    .valid(false)
-                    .message("No token found")
-                    .build()
-            );
-        }
-        
-        try {
-            UserDTO user = authService.getCurrentUser(token);
-            return ResponseEntity.ok(
-                SessionValidationResponse.builder()
-                    .valid(true)
-                    .user(user)
-                    .message("Token is valid")
-                    .build()
-            );
-        } catch (Exception e) {
-            return ResponseEntity.ok(
-                SessionValidationResponse.builder()
-                    .valid(false)
-                    .message("Invalid or expired token")
-                    .build()
-            );
-        }
+    @PostMapping("/login")
+    public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
+        return withCookie(ResponseEntity.ok(), authService.login(request));
     }
-    
+
+    @PostMapping("/refresh")
+    public ResponseEntity<AuthResponse> refresh(@CookieValue(name = "${app.auth.cookie.name:refresh_token}", required = false) String refreshToken) {
+        return withCookie(ResponseEntity.ok(), authService.refresh(refreshToken));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<MessageResponse> logout(@CookieValue(name = "${app.auth.cookie.name:refresh_token}", required = false) String refreshToken) {
+        authService.logout(refreshToken);
+        return ResponseEntity.ok()
+            .header(HttpHeaders.SET_COOKIE, cookie("", Duration.ZERO).toString())
+            .body(new MessageResponse("Logged out"));
+    }
+
+    @GetMapping("/me")
+    public UserDTO me() {
+        return authService.getUser(CurrentUser.id());
+    }
+
+    /** Used by user-service (with the caller's token forwarded). Users can only read themselves. */
+    @GetMapping("/user/{userId}")
+    public UserDTO getUser(@PathVariable Long userId) {
+        CurrentUser.requireSelf(userId);
+        return authService.getUser(userId);
+    }
+
     @GetMapping("/health")
-    public ResponseEntity<MessageResponse> health() {
-        return ResponseEntity.ok(new MessageResponse("Auth service is running"));
+    public MessageResponse health() {
+        return new MessageResponse("Auth service is running");
     }
-    
-    private String extractToken(HttpServletRequest request) {
-        String bearerToken = request.getHeader("Authorization");
-        
-        if (bearerToken != null && bearerToken.startsWith("Bearer ")) {
-            return bearerToken.substring(7);
+
+    private ResponseEntity<AuthResponse> withCookie(ResponseEntity.BodyBuilder builder, AuthService.LoginResult result) {
+        return builder
+            .header(HttpHeaders.SET_COOKIE, cookie(result.refreshToken(), refreshTokenService.ttl()).toString())
+            .body(result.response());
+    }
+
+    private ResponseCookie cookie(String value, Duration maxAge) {
+        AuthProperties.Cookie c = properties.getCookie();
+        ResponseCookie.ResponseCookieBuilder builder = ResponseCookie.from(c.getName(), value)
+            .httpOnly(true)
+            .secure(c.isSecure())
+            .sameSite(c.getSameSite())
+            .path(c.getPath())
+            .maxAge(maxAge);
+        if (StringUtils.hasText(c.getDomain())) {
+            builder.domain(c.getDomain());
         }
-        
-        return null;
+        return builder.build();
     }
 }

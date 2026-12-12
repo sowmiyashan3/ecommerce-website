@@ -1,157 +1,126 @@
 package com.mart_clone.auth_service.service;
 
+import com.mart_clone.auth_service.config.AuthProperties;
 import com.mart_clone.auth_service.dto.AuthResponse;
 import com.mart_clone.auth_service.dto.LoginRequest;
 import com.mart_clone.auth_service.dto.RegisterRequest;
 import com.mart_clone.auth_service.dto.UserDTO;
-import com.mart_clone.auth_service.dto.SessionInfoDTO;
-import com.mart_clone.auth_service.exception.AuthenticationException;
 import com.mart_clone.auth_service.model.Role;
-import com.mart_clone.auth_service.model.Session;
 import com.mart_clone.auth_service.model.User;
 import com.mart_clone.auth_service.repository.RoleRepository;
 import com.mart_clone.auth_service.repository.UserRepository;
-import jakarta.servlet.http.HttpServletRequest;
+import com.mart_clone.common.security.JwtService;
+import com.mart_clone.common.web.ApiException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Locale;
+import java.util.Set;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
-@Slf4j
 public class AuthService {
-    
+
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
-    private final SessionService sessionService;
     private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
+    private final RefreshTokenService refreshTokenService;
+    private final AuthProperties properties;
 
-
-    public UserDTO getUserById(Long userId) {
-        log.info("Fetching user by ID: {}", userId);
-        
-        User user = userRepository.findById(userId)
-            .orElseThrow(() -> new AuthenticationException("User not found"));
-        
-        return convertToDTO(user);
+    /** Result of a login: what goes in the body, plus the refresh token for the cookie. */
+    public record LoginResult(AuthResponse response, String refreshToken) {
     }
 
     @Transactional
-    public AuthResponse register(RegisterRequest request, HttpServletRequest httpRequest) {
-        log.info("Attempting to register user with email: {}", request.getEmail());
-        
-        // Check if user already exists
-        if (userRepository.existsByEmail(request.getEmail())) {
-            throw new AuthenticationException("Email already registered");
+    public LoginResult register(RegisterRequest request) {
+        String email = request.email().trim().toLowerCase(Locale.ROOT);
+        if (userRepository.existsByEmailIgnoreCase(email)) {
+            throw ApiException.conflict("Email already registered");
         }
-        
-        // Create user
+
         User user = User.builder()
-            .email(request.getEmail())
-            .passwordHash(passwordEncoder.encode(request.getPassword()))
-            .firstName(request.getFirstName())
-            .lastName(request.getLastName())
-            .phone(request.getPhone())
+            .email(email)
+            .passwordHash(passwordEncoder.encode(request.password()))
+            .firstName(request.firstName().trim())
+            .lastName(request.lastName().trim())
+            .phone(request.phone())
             .isActive(true)
             .build();
-        
-        // Assign default role
-        Role userRole = roleRepository.findByName(Role.RoleType.ROLE_USER.name())
-            .orElseGet(() -> {
-                Role newRole = Role.builder()
-                    .name(Role.RoleType.ROLE_USER.name())
-                    .build();
-                return roleRepository.save(newRole);
-            });
-        
-        user.addRole(userRole);
+        user.addRole(role(Role.USER));
+        if (properties.getAdminEmails().stream().anyMatch(email::equalsIgnoreCase)) {
+            user.addRole(role(Role.ADMIN));
+        }
         user = userRepository.save(user);
-        
-        // Create session
-        Session session = sessionService.createSession(user, httpRequest);
-        SessionInfoDTO sessionDTO = sessionService.toDTO(session);
-        
-        log.info("Successfully registered user: {}", user.getEmail());
-        
-        return AuthResponse.builder()
-            .sessionId(sessionDTO.getSessionId())
-            .user(convertToDTO(user))
-            .message("Registration successful")
-            .expiresAt(sessionDTO.getExpiresAt())
-            .build();
+
+        log.info("Registered user {}", user.getId());
+        return issueTokens(user);
     }
-    
+
     @Transactional
-    public AuthResponse login(LoginRequest request, HttpServletRequest httpRequest) {
-        log.info("Attempting login for user: {}", request.getEmail());
-        
-        // Find user
-        User user = userRepository.findByEmail(request.getEmail())
-            .orElseThrow(() -> new AuthenticationException("Invalid email or password"));
-        
-        // Check if user is active
-        if (!user.getIsActive()) {
-            throw new AuthenticationException("Account is disabled");
+    public LoginResult login(LoginRequest request) {
+        User user = userRepository.findByEmailIgnoreCase(request.email().trim())
+            .filter(u -> passwordEncoder.matches(request.password(), u.getPasswordHash()))
+            .orElseThrow(() -> ApiException.unauthorized("Invalid email or password"));
+
+        if (!Boolean.TRUE.equals(user.getIsActive())) {
+            throw ApiException.forbidden("Account is disabled");
         }
-        
-        // Verify password
-        if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
-            throw new AuthenticationException("Invalid email or password");
+        return issueTokens(user);
+    }
+
+    @Transactional(noRollbackFor = ApiException.class)
+    public LoginResult refresh(String refreshToken) {
+        if (refreshToken == null || refreshToken.isBlank()) {
+            throw ApiException.unauthorized("Not logged in");
         }
-        
-        // Create session
-        Session session = sessionService.createSession(user, httpRequest);
-        SessionInfoDTO sessionDTO = sessionService.toDTO(session);
-        
-        log.info("Successfully logged in user: {}", user.getEmail());
-        
-        return AuthResponse.builder()
-            .sessionId(sessionDTO.getSessionId())
-            .user(convertToDTO(user))
-            .message("Login successful")
-            .expiresAt(sessionDTO.getExpiresAt())
-            .build();
+        RefreshTokenService.Rotation rotation = refreshTokenService.rotate(refreshToken);
+        User user = rotation.user();
+        if (!Boolean.TRUE.equals(user.getIsActive())) {
+            throw ApiException.forbidden("Account is disabled");
+        }
+        String accessToken = jwtService.createAccessToken(user.getId(), user.getEmail(), roleNames(user));
+        return new LoginResult(AuthResponse.bearer(accessToken, jwtService.accessTokenExpiry(), toDto(user)),
+            rotation.refreshToken());
     }
-    
+
     @Transactional
-    public void logout(String sessionId) {
-        log.info("Logging out session: {}", sessionId);
-        sessionService.invalidateSession(sessionId);
+    public void logout(String refreshToken) {
+        if (refreshToken != null && !refreshToken.isBlank()) {
+            refreshTokenService.revoke(refreshToken);
+        }
     }
-    
-    @Transactional
-    public void logoutAll(Long userId) {
-        log.info("Logging out all sessions for user: {}", userId);
-        sessionService.invalidateAllUserSessions(userId);
+
+    @Transactional(readOnly = true)
+    public UserDTO getUser(Long userId) {
+        return userRepository.findById(userId)
+            .map(this::toDto)
+            .orElseThrow(() -> ApiException.notFound("User not found"));
     }
-    
-    public UserDTO getCurrentUser(String sessionId) {
-        Session session = sessionService.validateSession(sessionId)
-            .orElseThrow(() -> new AuthenticationException("Invalid or expired session"));
-        
-        return convertToDTO(session.getUser());
+
+    private LoginResult issueTokens(User user) {
+        String accessToken = jwtService.createAccessToken(user.getId(), user.getEmail(), roleNames(user));
+        String refreshToken = refreshTokenService.issue(user);
+        return new LoginResult(AuthResponse.bearer(accessToken, jwtService.accessTokenExpiry(), toDto(user)),
+            refreshToken);
     }
-    
-    @Transactional
-    public void refreshSession(String sessionId) {
-        sessionService.refreshSession(sessionId);
+
+    private Role role(String name) {
+        return roleRepository.findByName(name)
+            .orElseGet(() -> roleRepository.save(Role.builder().name(name).build()));
     }
-    
-    private UserDTO convertToDTO(User user) {
-        return UserDTO.builder()
-            .id(user.getId())
-            .email(user.getEmail())
-            .firstName(user.getFirstName())
-            .lastName(user.getLastName())
-            .phone(user.getPhone())
-            .roles(user.getRoles().stream()
-                .map(Role::getName)
-                .collect(Collectors.toSet()))
-            .createdAt(user.getCreatedAt())
-            .build();
+
+    private static Set<String> roleNames(User user) {
+        return user.getRoles().stream().map(Role::getName).collect(Collectors.toSet());
+    }
+
+    private UserDTO toDto(User user) {
+        return new UserDTO(user.getId(), user.getEmail(), user.getFirstName(), user.getLastName(),
+            user.getPhone(), roleNames(user), user.getCreatedAt());
     }
 }

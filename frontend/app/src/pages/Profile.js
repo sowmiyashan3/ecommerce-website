@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
 import { User, MapPin, Package, LogOut, X } from 'lucide-react';
+import { userService } from '../services/userService';
 
 const Profile = () => {
   const navigate = useNavigate();
@@ -13,13 +14,10 @@ const Profile = () => {
   const [showAddressModal, setShowAddressModal] = useState(false);
   const [editingAddress, setEditingAddress] = useState(null);
   const [formData, setFormData] = useState({
-    name: user?.firstName + ' ' + user?.lastName || '',
+    name: user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() : '',
     email: user?.email || '',
     phone: user?.phone || '',
   });
-
-  const token = localStorage.getItem('accessToken'); // get the token
-
 
   const [addressForm, setAddressForm] = useState({
     addressLine1: '',
@@ -27,39 +25,22 @@ const Profile = () => {
     city: '',
     state: '',
     zipCode: '',
-    country: 'USA',
+    country: 'India',
     isDefault: false
   });
 
   const loadAddresses = useCallback(async () => {
+    if (!user?.id) return;
     try {
-      const response = await fetch(`https://internal.thangamart.co.in/api/users/${user.id}/addresses`, {
-        credentials: 'include',
-        headers: {
-          Authorization: `Bearer ${token}` // attach token manually
-        }
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setAddresses(data);
-      }
+      setAddresses(await userService.getAddresses(user.id));
     } catch (error) {
       console.error('Failed to load addresses:', error);
     }
-  },[user?.id, token, setAddresses]);
+  }, [user?.id]);
 
   useEffect(() => {
-    if (user?.id) {
-      loadAddresses();
-    }
-  }, [user?.id, loadAddresses]);
-
-
-
-  if (!user) {
-    navigate('/login');
-    return null;
-  }
+    loadAddresses();
+  }, [loadAddresses]);
 
   const handleChange = (e) => {
     setFormData({
@@ -107,7 +88,7 @@ const Profile = () => {
         city: '',
         state: '',
         zipCode: '',
-        country: 'USA',
+        country: 'India',
         isDefault: false
       });
     }
@@ -121,57 +102,28 @@ const Profile = () => {
 
   const handleAddressSubmit = async (e) => {
     e.preventDefault();
-    
     try {
-      const url = editingAddress 
-        ? `https://internal.thangamart.co.in/api/users/${user.id}/addresses/${editingAddress.id}`
-        : `https://internal.thangamart.co.in/api/users/${user.id}/addresses`;
-      
-      const method = editingAddress ? 'PUT' : 'POST';
-      
-      const response = await fetch(url, {
-        method: method,
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}` // attach token manually
-
-        },
-        credentials: 'include',
-        body: JSON.stringify(addressForm)
-      });
-
-      if (response.ok) {
-        await loadAddresses();
-        closeAddressModal();
-        alert(editingAddress ? 'Address updated!' : 'Address added!');
+      if (editingAddress) {
+        await userService.updateAddress(user.id, editingAddress.id, addressForm);
       } else {
-        alert('Failed to save address');
+        await userService.addAddress(user.id, addressForm);
       }
+      await loadAddresses();
+      closeAddressModal();
     } catch (error) {
       console.error('Error saving address:', error);
-      alert('Failed to save address');
+      alert(error.message || 'Failed to save address');
     }
   };
 
   const handleDeleteAddress = async (addressId) => {
     if (!window.confirm('Delete this address?')) return;
-
     try {
-      const response = await fetch(
-        `https://internal.thangamart.co.in/api/users/${user.id}/addresses/${addressId}`,
-        { method: 'DELETE', credentials: 'include',
-          headers: {
-            Authorization: `Bearer ${token}` // attach token manually
-          }
-        }
-      );
-
-      if (response.ok) {
-        await loadAddresses();
-        alert('Address deleted!');
-      }
+      await userService.deleteAddress(user.id, addressId);
+      await loadAddresses();
     } catch (error) {
       console.error('Error deleting address:', error);
+      alert(error.message || 'Failed to delete address');
     }
   };
 

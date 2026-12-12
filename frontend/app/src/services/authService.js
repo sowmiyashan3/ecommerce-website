@@ -1,38 +1,27 @@
-import api from './api';
+import api, { refreshAccessToken, setAccessToken, toApiError } from './api';
 
 export const authService = {
   async register(userData) {
     try {
-      const response = await api.post('/api/auth/register', userData);
-      
-      if (response.data.accessToken) {
-        localStorage.setItem('accessToken', response.data.accessToken);
-        localStorage.setItem('refreshToken', response.data.refreshToken);
-        localStorage.setItem('user', JSON.stringify(response.data.user));
-      }
-      
-      return response.data;
+      const { data } = await api.post('/api/auth/register', userData);
+      setAccessToken(data.accessToken);
+      return data;
     } catch (error) {
-      throw error.response?.data || { message: 'Registration failed' };
+      const err = toApiError(error, 'Registration failed');
+      if (err.fieldErrors) {
+        err.message = Object.values(err.fieldErrors).join('. ');
+      }
+      throw err;
     }
   },
 
   async login(email, password) {
     try {
-      const response = await api.post('/api/auth/login', {
-        email,
-        password
-      });
-      
-      if (response.data.accessToken) {
-        localStorage.setItem('accessToken', response.data.accessToken);
-        localStorage.setItem('refreshToken', response.data.refreshToken);
-        localStorage.setItem('user', JSON.stringify(response.data.user));
-      }
-      
-      return response.data;
+      const { data } = await api.post('/api/auth/login', { email, password });
+      setAccessToken(data.accessToken);
+      return data;
     } catch (error) {
-      throw error.response?.data || { message: 'Login failed' };
+      throw toApiError(error, 'Login failed');
     }
   },
 
@@ -40,66 +29,29 @@ export const authService = {
     try {
       await api.post('/api/auth/logout');
     } catch (error) {
-      console.error('Logout API call failed:', error);
+      console.error('Logout call failed:', error);
     } finally {
-      localStorage.removeItem('accessToken');
-      localStorage.removeItem('refreshToken');
-      localStorage.removeItem('user');
+      setAccessToken(null);
+    }
+  },
+
+  /** Uses the refresh cookie to get a new access token. Returns the user, or null if not logged in. */
+  async restoreSession() {
+    try {
+      const data = await refreshAccessToken();
+      return data.user;
+    } catch (error) {
+      setAccessToken(null);
+      return null;
     }
   },
 
   async getCurrentUser() {
     try {
-      const response = await api.get('/api/auth/me');
-      return response.data;
+      const { data } = await api.get('/api/auth/me');
+      return data;
     } catch (error) {
-      throw error.response?.data || { message: 'Failed to get user data' };
+      throw toApiError(error, 'Failed to get user data');
     }
   },
-
-  async validateSession() {
-    try {
-      const response = await api.get('/api/auth/validate');
-      return response.data;
-    } catch (error) {
-      throw error.response?.data || { message: 'Token validation failed' };
-    }
-  },
-
-  async refreshToken() {
-    try {
-      const refreshToken = localStorage.getItem('refreshToken');
-      
-      if (!refreshToken) {
-        throw new Error('No refresh token available');
-      }
-      
-      const response = await api.post('/api/auth/refresh', {
-        refreshToken
-      });
-      
-      if (response.data.accessToken) {
-        localStorage.setItem('accessToken', response.data.accessToken);
-        if (response.data.refreshToken) {
-          localStorage.setItem('refreshToken', response.data.refreshToken);
-        }
-      }
-      
-      return response.data;
-    } catch (error) {
-      localStorage.removeItem('accessToken');
-      localStorage.removeItem('refreshToken');
-      localStorage.removeItem('user');
-      throw error.response?.data || { message: 'Token refresh failed' };
-    }
-  },
-
-  getStoredUser() {
-    const userStr = localStorage.getItem('user');
-    return userStr ? JSON.parse(userStr) : null;
-  },
-
-  isAuthenticated() {
-    return !!localStorage.getItem('accessToken');
-  }
 };

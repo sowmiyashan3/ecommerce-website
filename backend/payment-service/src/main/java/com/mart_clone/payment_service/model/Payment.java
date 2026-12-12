@@ -1,10 +1,7 @@
 package com.mart_clone.payment_service.model;
 
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 
 import java.math.BigDecimal;
@@ -12,7 +9,8 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "payments")
-@Data
+@Getter
+@Setter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -23,6 +21,9 @@ public class Payment {
     
     @Column(name = "order_id", nullable = false)
     private Long orderId;
+
+    @Column(name = "user_id")
+    private Long userId;
     
     @Enumerated(EnumType.STRING)
     @Column(name = "payment_method", nullable = false)

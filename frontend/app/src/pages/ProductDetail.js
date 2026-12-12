@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
 import { useProducts } from '../context/ProductContext';
 import { useCart } from '../context/CartContext';
 import { Star, Truck, Shield, ArrowLeft } from 'lucide-react';
+import ProductImage from '../components/ProductImage';
+import { formatPrice } from '../utils/format';
 
 const ProductDetail = () => {
   const { id } = useParams();
@@ -12,8 +14,31 @@ const ProductDetail = () => {
   const { getProductById } = useProducts();
   const { addToCart } = useCart();
   const [quantity, setQuantity] = useState(1);
-  
-  const product = getProductById(id);
+  const [product, setProduct] = useState(null);
+  const [selectedImage, setSelectedImage] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  // getProductById calls the API, so wait for it (it used to render a Promise).
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    getProductById(id)
+      .then((p) => { if (!cancelled) { setProduct(p); setSelectedImage(p.primaryImage); } })
+      .catch(() => { if (!cancelled) setProduct(null); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [id, getProductById]);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gray-50">
+        <Header />
+        <div className="flex justify-center py-24">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+        </div>
+      </div>
+    );
+  }
 
   if (!product) {
     return (
@@ -33,11 +58,11 @@ const ProductDetail = () => {
     );
   }
 
-  const handleAddToCart = () => {
-    for (let i = 0; i < quantity; i++) {
-      addToCart(product);
+  const handleAddToCart = async () => {
+    const result = await addToCart(product, quantity);
+    if (result?.success) {
+      navigate('/cart');
     }
-    navigate('/cart');
   };
 
   const handleBuyNow = () => {
@@ -61,14 +86,29 @@ const ProductDetail = () => {
         <div className="bg-white rounded-lg shadow-lg overflow-hidden">
           <div className="grid md:grid-cols-2 gap-8 p-8">
             {/* Product Image */}
-            <div className="flex items-center justify-center bg-gray-50 rounded-lg p-12">
-              <div className="text-9xl">{product.image}</div>
+            <div>
+              <div className="flex items-center justify-center bg-gray-50 rounded-lg p-6 h-96">
+                <ProductImage src={selectedImage} alt={product.name} className="h-full w-full" />
+              </div>
+              {product.imageUrls && product.imageUrls.length > 1 && (
+                <div className="flex gap-2 mt-4">
+                  {product.imageUrls.map((url) => (
+                    <button
+                      key={url}
+                      onClick={() => setSelectedImage(url)}
+                      className={`w-16 h-16 bg-gray-50 rounded border-2 ${selectedImage === url ? 'border-blue-600' : 'border-transparent'}`}
+                    >
+                      <ProductImage src={url} alt={product.name} className="h-full w-full" />
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Product Info */}
             <div>
               <h1 className="text-3xl font-bold text-gray-800 mb-4">
-                {product.title}
+                {product.name}
               </h1>
 
               {/* Rating */}
@@ -84,22 +124,22 @@ const ProductDetail = () => {
                   ))}
                 </div>
                 <span className="font-semibold">{product.rating}</span>
-                <span className="text-gray-500">({product.reviews} reviews)</span>
+                <span className="text-gray-500">({product.reviewCount || 0} reviews)</span>
               </div>
 
               {/* Price */}
               <div className="mb-6">
                 <div className="flex items-baseline gap-3 mb-2">
                   <span className="text-4xl font-bold text-blue-600">
-                    ${product.price}
+                    {formatPrice(product.price)}
                   </span>
                   {product.originalPrice && (
                     <>
                       <span className="text-xl text-gray-500 line-through">
-                        ${product.originalPrice}
+                        {formatPrice(product.originalPrice)}
                       </span>
                       <span className="bg-red-100 text-red-600 px-2 py-1 rounded text-sm font-bold">
-                        Save ${product.originalPrice - product.price}
+                        Save {formatPrice(product.originalPrice - product.price)}
                       </span>
                     </>
                   )}
@@ -145,7 +185,7 @@ const ProductDetail = () => {
                     {quantity}
                   </span>
                   <button
-                    onClick={() => setQuantity(quantity + 1)}
+                    onClick={() => setQuantity(Math.min(99, quantity + 1))}
                     className="bg-gray-200 hover:bg-gray-300 px-4 py-2 rounded font-bold"
                   >
                     +

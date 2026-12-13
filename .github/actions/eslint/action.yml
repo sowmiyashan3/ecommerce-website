@@ -1,0 +1,41 @@
+# A "composite action": a few workflow steps bundled under one name, so any
+# workflow can run them with a single `uses: ./.github/actions/eslint` line.
+#
+# Note: a workflow must run actions/checkout BEFORE using this action, because
+# the action's own file lives in the repo and isn't there until checkout.
+name: ESLint
+description: Install the frontend's dependencies and fail if ESLint finds any error or warning.
+
+# Inputs are like function parameters. The caller can change them with `with:`.
+inputs:
+  working-directory:
+    description: Folder that contains package.json
+    required: false
+    default: frontend/app
+  node-version:
+    description: Node.js version to use
+    required: false
+    default: "22"
+
+runs:
+  using: composite
+  steps:
+    - name: Install Node.js
+      uses: actions/setup-node@v5
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: npm
+        cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
+
+    # In a composite action every `run` step must say which shell to use.
+    - name: Install dependencies
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: npm ci
+
+    # `npm run lint` is defined in package.json, so you can run the exact same
+    # check on your laptop before pushing.
+    - name: Run ESLint
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: npm run lint

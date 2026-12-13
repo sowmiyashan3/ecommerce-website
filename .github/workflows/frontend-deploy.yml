@@ -9,6 +9,7 @@ on:
       - "frontend/app/**"
       - "frontend/nginx.conf"
       - ".github/workflows/frontend-deploy.yml"
+      - ".github/actions/eslint/**"
   workflow_dispatch:
 
 permissions:
@@ -25,8 +26,26 @@ env:
   PROJECT: ecommerce
 
 jobs:
+  # ---------- 0. Lint ----------
+  # Runs first, on its own machine. If ESLint finds a problem, this job fails
+  # and the deploy job below never starts.
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v5
+
+      # Our own composite action (.github/actions/eslint/action.yml).
+      # `with:` is optional here, since these are already the defaults.
+      - name: Run ESLint
+        uses: ./.github/actions/eslint
+        with:
+          working-directory: frontend/app
+
   deploy:
     name: Build, test and deploy
+    needs: lint # wait for the lint job, and only run if it passed
     runs-on: ubuntu-latest
     defaults:
       run:

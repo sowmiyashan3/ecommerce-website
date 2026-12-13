@@ -37,6 +37,24 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+/**
+ * A real API reply is JSON. If we get an HTML page instead, the request never
+ * reached the backend: the web server answered with the React app's index.html
+ * (e.g. the backend isn't deployed yet). Treat that as "service unavailable"
+ * instead of handing a string of HTML to code that expects an object or array.
+ */
+const isHtmlResponse = (response) => {
+  const type = String(response?.headers?.['content-type'] || '');
+  return type.includes('text/html') || (typeof response?.data === 'string' && response.data.trimStart().startsWith('<'));
+};
+
+const backendUnavailable = (config) => {
+  const error = new Error('The server is not available right now.');
+  error.config = config;
+  error.response = { status: 503, data: { message: 'The server is not available right now. Please try again later.' } };
+  return error;
+};
+
 // Only one refresh call at a time, even if several requests fail together.
 let refreshPromise = null;
 
@@ -45,6 +63,9 @@ export const refreshAccessToken = () => {
     refreshPromise = axios
       .post(`${API_BASE_URL}/api/auth/refresh`, null, { withCredentials: true })
       .then((response) => {
+        if (isHtmlResponse(response) || !response.data?.accessToken) {
+          throw backendUnavailable(response.config);
+        }
         setAccessToken(response.data.accessToken);
         return response.data;
       })
@@ -59,7 +80,7 @@ const isAuthCall = (url = '') =>
   ['/api/auth/login', '/api/auth/register', '/api/auth/refresh', '/api/auth/logout'].some((p) => url.includes(p));
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => (isHtmlResponse(response) ? Promise.reject(backendUnavailable(response.config)) : response),
   async (error) => {
     const original = error.config || {};
 

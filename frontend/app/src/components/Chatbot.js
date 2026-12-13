@@ -40,8 +40,8 @@ const Chatbot = () => {
       } else {
         // Welcome message
         const welcomeText = isAuthenticated 
-          ? `Hello ${user?.firstName || 'there'}! I'm your Thanga-mart assistant. How can I help you today?`
-          : "Hello! I'm your Thanga-mart assistant. How can I help you today? (Sign in for personalized recommendations!)";
+          ? `Hello ${user?.firstName || 'there'}! I'm your T-mart assistant. How can I help you today?`
+          : "Hello! I'm your T-mart assistant. How can I help you today? (Sign in for personalized recommendations!)";
         
         setMessages([
           {
@@ -54,8 +54,8 @@ const Chatbot = () => {
     } catch (error) {
       console.error('Failed to load conversation:', error);
       const welcomeText = isAuthenticated 
-        ? `Hello ${user?.firstName || 'there'}! I'm your Thanga-mart assistant. How can I help you today?`
-        : "Hello! I'm your Thanga-mart assistant. How can I help you today?";
+        ? `Hello ${user?.firstName || 'there'}! I'm your T-mart assistant. How can I help you today?`
+        : "Hello! I'm your T-mart assistant. How can I help you today?";
       
       setMessages([
         {
@@ -137,8 +137,8 @@ const Chatbot = () => {
         await chatService.deleteConversation(userId, guestIdParam, sessionId);
         
         const welcomeText = isAuthenticated 
-          ? `Hello ${user?.firstName || 'there'}! I'm your Thanga-mart assistant. How can I help you today?`
-          : "Hello! I'm your Thanga-mart assistant. How can I help you today?";
+          ? `Hello ${user?.firstName || 'there'}! I'm your T-mart assistant. How can I help you today?`
+          : "Hello! I'm your T-mart assistant. How can I help you today?";
         
         setMessages([
           {
@@ -188,7 +188,7 @@ const Chatbot = () => {
             <div className="flex items-center gap-2">
               <MessageCircle size={24} />
               <div>
-                <h3 className="font-bold">Thanga-mart Assistant</h3>
+                <h3 className="font-bold">T-mart Assistant</h3>
                 <p className="text-xs opacity-90">
                   {isAuthenticated ? 'Always here to help' : 'Ask me anything!'}
                 </p>

@@ -76,7 +76,7 @@ public class BedrockService {
 
     private String buildSystemPrompt() {
         return """
-            You are a helpful e-commerce assistant for Thanga-mart, an online shopping platform.
+            You are a helpful e-commerce assistant for T-mart, an online shopping platform.
             
             Your role is to:
             - Help customers find products they're looking for

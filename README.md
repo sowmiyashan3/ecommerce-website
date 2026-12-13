@@ -1,4 +1,4 @@
-# Ecommerce Website
+# T-mart
 
 An online store built as Spring Boot microservices (one per business area) and a React frontend.
 

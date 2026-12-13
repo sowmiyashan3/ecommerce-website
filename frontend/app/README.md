@@ -1,4 +1,4 @@
-# Thanga-mart frontend
+# T-mart frontend
 
 ```bash
 npm install

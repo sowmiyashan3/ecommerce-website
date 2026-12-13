@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - "frontend/app/**"
+      - "frontend/nginx.conf"
       - ".github/workflows/frontend-deploy.yml"
   workflow_dispatch:
 
@@ -56,8 +57,13 @@ jobs:
         env:
           REACT_APP_API_URL: ${{ vars.REACT_APP_API_URL }}
 
-      - name: Pack the build into one file
-        run: tar -czf "$RUNNER_TEMP/site.tar.gz" -C build .
+      # One file holding the site (site/) and the nginx config (nginx.conf).
+      - name: Pack the build and nginx config into one file
+        run: |
+          mkdir -p "$RUNNER_TEMP/pkg"
+          cp -r build "$RUNNER_TEMP/pkg/site"
+          cp ../nginx.conf "$RUNNER_TEMP/pkg/nginx.conf"
+          tar -czf "$RUNNER_TEMP/site.tar.gz" -C "$RUNNER_TEMP/pkg" .
 
       # ---------- 2. Upload ----------
       - name: Log in to AWS
@@ -92,8 +98,9 @@ jobs:
 
       # ---------- 3. Install on the server ----------
       # Systems Manager runs this script on the server as root. It downloads the
-      # build, unpacks it into a new folder, then swaps the folders, so visitors
-      # never see a half-copied site. The previous version stays in ecommerce.old.
+      # package, checks the new nginx config (and stops if it's broken), unpacks
+      # the site into a new folder, then swaps the folders, so visitors never see
+      # a half-copied site. The previous version stays in ecommerce.old.
       - name: Tell the server to install the new build
         id: install
         env:
@@ -102,16 +109,26 @@ jobs:
         run: |
           cat > "$RUNNER_TEMP/install.sh" <<SCRIPT
           set -eu
-          cd /tmp
-          aws s3 cp "s3://${BUCKET}/frontend/${GITHUB_SHA}.tar.gz" site.tar.gz --region "${AWS_REGION}"
+          WORK=/tmp/deploy-${GITHUB_SHA}
+          rm -rf "\$WORK" && mkdir -p "\$WORK" && cd "\$WORK"
+          aws s3 cp "s3://${BUCKET}/frontend/${GITHUB_SHA}.tar.gz" package.tar.gz --region "${AWS_REGION}"
+          tar -xzf package.tar.gz
+
+          # nginx config: test it first, only then put it in place.
+          nginx -t -c "\$WORK/nginx.conf"
+          cp /etc/nginx/nginx.conf /etc/nginx/nginx.conf.previous
+          install -m 644 "\$WORK/nginx.conf" /etc/nginx/nginx.conf
+
+          # Site files: unpack next to the live folder, then swap.
           rm -rf /var/www/ecommerce.new
-          mkdir -p /var/www/ecommerce.new
-          tar -xzf site.tar.gz -C /var/www/ecommerce.new
+          mv "\$WORK/site" /var/www/ecommerce.new
           chmod -R a+rX /var/www/ecommerce.new
           rm -rf /var/www/ecommerce.old
           mv /var/www/ecommerce /var/www/ecommerce.old
           mv /var/www/ecommerce.new /var/www/ecommerce
-          rm -f site.tar.gz
+
+          systemctl reload nginx
+          cd / && rm -rf "\$WORK"
           echo "Deployed ${GITHUB_SHA}"
           SCRIPT
 

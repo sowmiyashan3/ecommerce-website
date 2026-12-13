@@ -35,7 +35,7 @@ const Header = () => {
         <div className="flex items-center justify-between py-3">
           {/* Logo */}
           <Link to="/" className="text-2xl font-bold hover:text-yellow-400 transition">
-            Thanga-mart
+            T-mart
           </Link>
 
           {/* Search bar */}
@@ -45,7 +45,7 @@ const Header = () => {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search everything at Thanga-mart online"
+                placeholder="Search everything at T-mart online"
                 className="w-full px-4 py-2 rounded-full text-gray-800 focus:outline-none focus:ring-2 focus:ring-yellow-400"
               />
               <button

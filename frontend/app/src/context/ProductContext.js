@@ -25,7 +25,7 @@ export const ProductProvider = ({ children }) => {
   // Categories come from the backend instead of a hard-coded list.
   useEffect(() => {
     productService.getCategories()
-      .then(setCategoryList)
+      .then((list) => setCategoryList(Array.isArray(list) ? list : []))
       .catch((err) => console.error('Failed to load categories:', err));
   }, []);
 
@@ -42,8 +42,8 @@ export const ProductProvider = ({ children }) => {
       } else {
         response = await productService.getAllProducts(currentPage, 20);
       }
-      setProducts(response.content || []);
-      setTotalPages(response.totalPages || 0);
+      setProducts(Array.isArray(response?.content) ? response.content : []);
+      setTotalPages(response?.totalPages || 0);
     } catch (err) {
       console.error('Failed to load products:', err);
       setError('Failed to load products');
@@ -75,7 +75,8 @@ export const ProductProvider = ({ children }) => {
 
   const getFlashDeals = useCallback(async () => {
     try {
-      return await productService.getTopDeals(4);
+      const deals = await productService.getTopDeals(4);
+      return Array.isArray(deals) ? deals : [];
     } catch (err) {
       console.error('Failed to load flash deals:', err);
       return [];
@@ -84,7 +85,8 @@ export const ProductProvider = ({ children }) => {
 
   const getTopDeals = useCallback(async () => {
     try {
-      return await productService.getTopDeals(8);
+      const deals = await productService.getTopDeals(8);
+      return Array.isArray(deals) ? deals : [];
     } catch (err) {
       console.error('Failed to load top deals:', err);
       return [];

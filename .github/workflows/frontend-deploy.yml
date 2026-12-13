@@ -1,0 +1,143 @@
+# Builds the React app and puts it on the EC2 server.
+# Runs on every push to main that changes frontend/app, or by hand from the Actions tab.
+name: Frontend (build and deploy)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "frontend/app/**"
+      - ".github/workflows/frontend-deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  id-token: write # for the AWS OIDC login
+  contents: read
+
+# If you push twice quickly, finish the first deploy before starting the next.
+concurrency:
+  group: frontend-deploy
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || secrets.AWS_REGION || 'us-east-1' }}
+  PROJECT: ecommerce
+
+jobs:
+  deploy:
+    name: Build, test and deploy
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend/app
+
+    steps:
+      # ---------- 1. Build ----------
+      - name: Check out the code
+        uses: actions/checkout@v5
+
+      - name: Install Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/app/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test -- --watchAll=false
+
+      # REACT_APP_* values are baked into the JavaScript at build time.
+      # Empty (the default) = the app calls /api/... on the same server it came from.
+      - name: Build
+        run: npm run build
+        env:
+          REACT_APP_API_URL: ${{ vars.REACT_APP_API_URL }}
+
+      - name: Pack the build into one file
+        run: tar -czf "$RUNNER_TEMP/site.tar.gz" -C build .
+
+      # ---------- 2. Upload ----------
+      - name: Log in to AWS
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # Find the bucket and server Terraform made, by their names, so you don't
+      # have to copy ids into GitHub.
+      - name: Find the bucket and the server
+        id: find
+        run: |
+          ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+          echo "bucket=${PROJECT}-artifacts-${ACCOUNT_ID}" >> "$GITHUB_OUTPUT"
+
+          INSTANCE_ID=$(aws ec2 describe-instances \
+            --filters "Name=tag:Name,Values=${PROJECT}-web" "Name=instance-state-name,Values=running" \
+            --query "Reservations[0].Instances[0].InstanceId" --output text)
+          if [ "$INSTANCE_ID" = "None" ] || [ -z "$INSTANCE_ID" ]; then
+            echo "::error::No running EC2 instance tagged Name=${PROJECT}-web. Did Step 2 apply?"
+            exit 1
+          fi
+          echo "instance_id=$INSTANCE_ID" >> "$GITHUB_OUTPUT"
+
+          PUBLIC_IP=$(aws ec2 describe-instances --instance-ids "$INSTANCE_ID" \
+            --query "Reservations[0].Instances[0].PublicIpAddress" --output text)
+          echo "public_ip=$PUBLIC_IP" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the build to S3
+        run: aws s3 cp "$RUNNER_TEMP/site.tar.gz" "s3://${{ steps.find.outputs.bucket }}/frontend/${{ github.sha }}.tar.gz"
+
+      # ---------- 3. Install on the server ----------
+      # Systems Manager runs this script on the server as root. It downloads the
+      # build, unpacks it into a new folder, then swaps the folders, so visitors
+      # never see a half-copied site. The previous version stays in ecommerce.old.
+      - name: Tell the server to install the new build
+        id: install
+        env:
+          BUCKET: ${{ steps.find.outputs.bucket }}
+          INSTANCE_ID: ${{ steps.find.outputs.instance_id }}
+        run: |
+          cat > "$RUNNER_TEMP/install.sh" <<SCRIPT
+          set -eu
+          cd /tmp
+          aws s3 cp "s3://${BUCKET}/frontend/${GITHUB_SHA}.tar.gz" site.tar.gz --region "${AWS_REGION}"
+          rm -rf /var/www/ecommerce.new
+          mkdir -p /var/www/ecommerce.new
+          tar -xzf site.tar.gz -C /var/www/ecommerce.new
+          chmod -R a+rX /var/www/ecommerce.new
+          rm -rf /var/www/ecommerce.old
+          mv /var/www/ecommerce /var/www/ecommerce.old
+          mv /var/www/ecommerce.new /var/www/ecommerce
+          rm -f site.tar.gz
+          echo "Deployed ${GITHUB_SHA}"
+          SCRIPT
+
+          COMMAND_ID=$(aws ssm send-command \
+            --instance-ids "$INSTANCE_ID" \
+            --document-name AWS-RunShellScript \
+            --comment "Deploy frontend ${GITHUB_SHA::7}" \
+            --parameters "$(jq -n --rawfile s "$RUNNER_TEMP/install.sh" '{commands: [$s]}')" \
+            --query Command.CommandId --output text)
+          echo "command_id=$COMMAND_ID" >> "$GITHUB_OUTPUT"
+
+          # Wait for the script to finish, then print what it said.
+          sleep 3
+          aws ssm wait command-executed --command-id "$COMMAND_ID" --instance-id "$INSTANCE_ID" || true
+          aws ssm get-command-invocation --command-id "$COMMAND_ID" --instance-id "$INSTANCE_ID" \
+            --query "{Status: Status, Output: StandardOutputContent, Errors: StandardErrorContent}" --output json
+          STATUS=$(aws ssm get-command-invocation --command-id "$COMMAND_ID" --instance-id "$INSTANCE_ID" \
+            --query Status --output text)
+          if [ "$STATUS" != "Success" ]; then
+            echo "::error::The install script on the server ended with status $STATUS (see output above)."
+            exit 1
+          fi
+
+      # ---------- 4. Check ----------
+      - name: Check the site responds
+        run: |
+          URL="http://${{ steps.find.outputs.public_ip }}"
+          curl --fail --silent --show-error --retry 5 --retry-delay 3 --retry-all-errors -o /dev/null "$URL"
+          echo "### Deployed: $URL" >> "$GITHUB_STEP_SUMMARY"

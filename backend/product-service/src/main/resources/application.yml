@@ -23,6 +23,13 @@ app:
     secret: ${JWT_SECRET:}
   seed:
     enabled: ${SEED_SAMPLE_DATA:true}
+  aws:
+    enabled: ${AWS_ENABLED:false}
+    region: ${AWS_REGION:us-east-1}
+    sqs:
+      # The SQS queue subscribed to the order-placed SNS topic (Terraform output stock_updates_queue_url).
+      # Empty = don't read it.
+      stock-updates-queue-url: ${STOCK_UPDATES_QUEUE_URL:}
   security:
     public-get-paths: /all,/categories,/category/**,/search,/deals,/{id:\d+}
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}

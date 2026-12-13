@@ -4,15 +4,16 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.services.sqs.SqsClient;
 import software.amazon.awssdk.services.sqs.model.SendMessageRequest;
 
+/** Sends the event to ONE SQS queue. Used only when no SNS topic is configured. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
-@ConditionalOnProperty(name = "app.aws.enabled", havingValue = "true")
+@ConditionalOnExpression("${app.aws.enabled:false} and '${app.aws.sns.order-placed-topic-arn:}' == ''")
 public class SqsEventPublisher implements EventPublisher {
 
     private final SqsClient sqsClient;

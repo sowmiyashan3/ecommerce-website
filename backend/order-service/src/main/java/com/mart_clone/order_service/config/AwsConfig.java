@@ -6,6 +6,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
+import software.amazon.awssdk.services.sns.SnsClient;
 import software.amazon.awssdk.services.sqs.SqsClient;
 
 /**
@@ -19,6 +20,11 @@ public class AwsConfig {
     @Bean
     public SqsClient sqsClient(@Value("${app.aws.region}") String region) {
         return SqsClient.builder().region(Region.of(region)).build();
+    }
+
+    @Bean
+    public SnsClient snsClient(@Value("${app.aws.region}") String region) {
+        return SnsClient.builder().region(Region.of(region)).build();
     }
 
     @Bean

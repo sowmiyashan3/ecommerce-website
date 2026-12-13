@@ -18,4 +18,6 @@ public class ChatResponse {
     private String sessionId;
     private LocalDateTime timestamp;
     private List<String> suggestedActions;
+    /** Products mentioned in the answer, shown as clickable cards under the message. */
+    private List<ChatProduct> products;
 }

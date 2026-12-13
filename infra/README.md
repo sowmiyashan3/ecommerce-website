@@ -205,3 +205,8 @@ is split into two commits (infra first, then the workflows).
 
 **Rolling back:** the previous version stays on the server in `/var/www/ecommerce.old`.
 The cleaner way: in the Actions tab, re-run the deploy of an older commit.
+
+## Later: order events (`infra/events`)
+
+SNS topic + SQS queues + a Lambda that emails order confirmations. Only useful once the
+backend runs on AWS, and not applied by any workflow. See [events/README.md](events/README.md).

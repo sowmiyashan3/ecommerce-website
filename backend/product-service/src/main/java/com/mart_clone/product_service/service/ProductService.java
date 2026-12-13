@@ -84,6 +84,7 @@ public class ProductService {
             .sku(request.sku())
             .category(category)
             .rating(request.rating())
+            .stockQuantity(request.stockQuantity() == null ? 0 : request.stockQuantity())
             .build();
 
         // Images were silently dropped before (issue 8).
@@ -117,6 +118,7 @@ public class ProductService {
         return new ProductDTO(product.getId(), product.getName(), product.getDescription(), product.getBrand(),
             product.getPrice(), product.getOriginalPrice(), product.getSku(),
             category != null ? category.getName() : null, category != null ? category.getId() : null,
-            product.getIsActive(), product.getRating(), product.getReviewCount(), urls, primary);
+            product.getIsActive(), product.getRating(), product.getReviewCount(), urls, primary,
+            product.getStockQuantity());
     }
 }

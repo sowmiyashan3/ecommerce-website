@@ -1,5 +1,5 @@
 import React from 'react';
-import { SearchX, CloudOff, RefreshCw, SlidersHorizontal } from 'lucide-react';
+import { SearchX, CloudOff, RefreshCw, SlidersHorizontal, ChevronLeft, ChevronRight } from 'lucide-react';
 import Header from '../components/Header';
 import ProductCard from '../components/ProductCard';
 import Footer from '../components/Footer';
@@ -13,7 +13,14 @@ const ProductList = () => {
   const {
     filteredProducts, categories, selectedCategory, setCategory,
     searchQuery, clearSearch, isLoading, error, loadProducts,
+    currentPage, totalPages, setCurrentPage,
   } = useProducts();
+
+  // The API sends 20 products per page; with 50 products there are 3 pages.
+  const goToPage = (page) => {
+    setCurrentPage(page);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const handleClearFilters = () => {
     setCategory('All');
@@ -55,11 +62,34 @@ const ProductList = () => {
     );
   } else {
     content = (
-      <div className="grid grid-cols-2 gap-4 sm:gap-5 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
-        {filteredProducts.map((product) => (
-          <ProductCard key={product.id} product={product} />
-        ))}
-      </div>
+      <>
+        <div className="grid grid-cols-2 gap-4 sm:gap-5 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+          {filteredProducts.map((product) => (
+            <ProductCard key={product.id} product={product} />
+          ))}
+        </div>
+        {totalPages > 1 && (
+          <nav className="mt-8 flex items-center justify-center gap-3" aria-label="Pages">
+            <button
+              onClick={() => goToPage(currentPage - 1)}
+              disabled={currentPage === 0}
+              className="btn-secondary disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronLeft size={16} /> Previous
+            </button>
+            <span className="text-sm font-semibold text-ink-500">
+              Page {currentPage + 1} of {totalPages}
+            </span>
+            <button
+              onClick={() => goToPage(currentPage + 1)}
+              disabled={currentPage >= totalPages - 1}
+              className="btn-secondary disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Next <ChevronRight size={16} />
+            </button>
+          </nav>
+        )}
+      </>
     );
   }
 

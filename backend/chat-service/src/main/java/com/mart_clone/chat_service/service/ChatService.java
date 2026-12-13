@@ -42,11 +42,13 @@ public class ChatService {
         // Get conversation history
         List<Map<String, String>> history = buildConversationHistory(conversation);
 
-        // Generate AI response
-        String aiResponse = bedrockService.generateResponse(
-            request.getMessage(), 
-            history
+        // Generate AI response (it can search the catalogue and, for signed-in users, their orders)
+        BedrockService.Reply reply = bedrockService.generateResponse(
+            request.getMessage(),
+            history,
+            request.getUserId()
         );
+        String aiResponse = reply.text();
 
         // Save assistant message
         ChatMessage assistantMessage = ChatMessage.builder()
@@ -64,6 +66,10 @@ public class ChatService {
                 .sessionId(request.getSessionId())
                 .timestamp(LocalDateTime.now())
                 .suggestedActions(suggestedActions)
+                .products(reply.products().stream()
+                        .map(p -> new ChatProduct(p.id(), p.name(), p.price(), p.originalPrice(), p.primaryImage(),
+                                p.stockLabel()))
+                        .toList())
                 .build();
     }
 

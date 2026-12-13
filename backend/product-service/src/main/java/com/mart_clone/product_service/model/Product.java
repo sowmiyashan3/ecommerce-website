@@ -53,6 +53,10 @@ public class Product {
     @Column(name = "original_price", precision = 10, scale = 2)
     private BigDecimal originalPrice;
 
+    /** How many are in the warehouse. Lowered by the "order placed" event (see StockUpdateService). */
+    @Column(name = "stock_quantity")
+    private Integer stockQuantity;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

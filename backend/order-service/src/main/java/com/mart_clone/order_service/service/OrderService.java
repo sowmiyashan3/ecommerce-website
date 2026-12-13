@@ -39,7 +39,8 @@ public class OrderService {
      * Places an order for the logged-in user.
      * Shows both ways services share information:
      *  - synchronous HTTP: prices from product-service, address from user-service;
-     *  - asynchronous event: OrderCreated goes to SQS for anything that reacts later.
+     *  - asynchronous event: "order placed" goes to SNS, which fans it out to everything
+     *    that reacts later (confirmation email, stock update).
      */
     @Transactional
     public OrderDTO createOrder(CreateOrderRequest request) {
@@ -62,6 +63,13 @@ public class OrderService {
             ProductInfo product = serviceClient.get("product", "/" + line.getKey(), ProductInfo.class);
             if (product == null || !Boolean.TRUE.equals(product.isActive())) {
                 throw ApiException.badRequest("Product " + line.getKey() + " is not available");
+            }
+            // Stock is lowered later by the "order placed" event, so this is a friendly early
+            // check, not a guarantee (two shoppers buying the last item at the same moment can both pass).
+            if (product.stockQuantity() != null && product.stockQuantity() < line.getValue()) {
+                throw ApiException.badRequest(product.stockQuantity() == 0
+                    ? product.name() + " is out of stock"
+                    : "Only " + product.stockQuantity() + " left of " + product.name());
             }
             order.getItems().add(OrderItem.builder()
                 .order(order)

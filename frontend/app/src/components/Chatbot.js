@@ -4,6 +4,8 @@ import { MessageCircle, X, Send, Loader, Trash2, LogIn } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { chatService } from '../services/chatService';
+import ProductImage from './ProductImage';
+import { formatPrice } from '../utils/format';
 
 const Chatbot = () => {
   const { user, isAuthenticated } = useAuth();
@@ -111,7 +113,8 @@ const Chatbot = () => {
         text: response.message,
         isUser: false,
         timestamp: new Date(response.timestamp),
-        suggestedActions: response.suggestedActions
+        suggestedActions: response.suggestedActions,
+        products: response.products || []
       };
 
       setMessages(prev => [...prev, botMessage]);
@@ -258,6 +261,28 @@ const Chatbot = () => {
                     </p>
                   </div>
                 </div>
+
+                {/* Products the assistant talked about, from the real catalogue */}
+                {!msg.isUser && msg.products?.length > 0 && (
+                  <div className="mt-2 ml-2 space-y-2">
+                    {msg.products.map((p) => (
+                      <button
+                        key={p.id}
+                        onClick={() => { setIsOpen(false); navigate(`/product/${p.id}`); }}
+                        className="flex w-[85%] items-center gap-3 rounded-2xl bg-white p-2 text-left shadow-soft transition hover:bg-lavender-50"
+                      >
+                        <ProductImage src={p.image} alt={p.name} className="h-12 w-12 rounded-xl bg-ink-50" />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold text-ink-800">{p.name}</p>
+                          <p className="text-xs text-ink-500">
+                            {formatPrice(p.price)}
+                            {p.stock && p.stock !== 'in stock' && <span className="ml-2 text-peach-600">{p.stock}</span>}
+                          </p>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 {/* Suggested Actions */}
                 {!msg.isUser && msg.suggestedActions && (

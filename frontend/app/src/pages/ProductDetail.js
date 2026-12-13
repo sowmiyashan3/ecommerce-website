@@ -58,6 +58,12 @@ const ProductDetail = () => {
     );
   }
 
+  // stockQuantity comes from product-service. null means "not tracked" (treat as in stock).
+  const stock = product?.stockQuantity;
+  const outOfStock = stock === 0;
+  const lowStock = stock != null && stock > 0 && stock <= 5;
+  const maxQuantity = stock != null && stock > 0 ? Math.min(99, stock) : 99;
+
   const handleAddToCart = async () => {
     const result = await addToCart(product, quantity);
     if (result?.success) {
@@ -185,7 +191,7 @@ const ProductDetail = () => {
                     {quantity}
                   </span>
                   <button
-                    onClick={() => setQuantity(Math.min(99, quantity + 1))}
+                    onClick={() => setQuantity(Math.min(maxQuantity, quantity + 1))}
                     className="bg-ink-200 hover:bg-ink-300 px-4 py-2 rounded-xl font-bold"
                   >
                     +
@@ -197,13 +203,15 @@ const ProductDetail = () => {
               <div className="space-y-3">
                 <button
                   onClick={handleAddToCart}
-                  className="w-full bg-lavender-500 text-white py-3 rounded-full font-bold hover:bg-lavender-600 transition text-lg"
+                  disabled={outOfStock}
+                  className="w-full bg-lavender-500 text-white py-3 rounded-full font-bold hover:bg-lavender-600 transition text-lg disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  Add to Cart
+                  {outOfStock ? 'Out of stock' : 'Add to Cart'}
                 </button>
                 <button
                   onClick={handleBuyNow}
-                  className="w-full bg-blush-300 text-blush-700 py-3 rounded-full font-bold hover:bg-blush-400 hover:text-white transition text-lg"
+                  disabled={outOfStock}
+                  className="w-full bg-blush-300 text-blush-700 py-3 rounded-full font-bold hover:bg-blush-400 hover:text-white transition text-lg disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Buy Now
                 </button>
@@ -225,7 +233,13 @@ const ProductDetail = () => {
               </div>
               <div className="flex justify-between py-2 border-b border-ink-100">
                 <span className="font-semibold">Availability:</span>
-                <span className="text-mint-600 font-semibold">In Stock</span>
+                {outOfStock ? (
+                  <span className="text-blush-600 font-semibold">Out of stock</span>
+                ) : lowStock ? (
+                  <span className="text-peach-600 font-semibold">Only {stock} left</span>
+                ) : (
+                  <span className="text-mint-600 font-semibold">In Stock</span>
+                )}
               </div>
               <div className="flex justify-between py-2 border-b border-ink-100">
                 <span className="font-semibold">Shipping:</span>

@@ -29,7 +29,11 @@ app:
   aws:
     enabled: ${AWS_ENABLED:false}
     region: ${AWS_REGION:us-east-1}
+    sns:
+      # Terraform output order_placed_topic_arn. When set, events go to SNS (fan-out).
+      order-placed-topic-arn: ${ORDER_PLACED_TOPIC_ARN:}
     sqs:
+      # Older single-queue setup, used only when the SNS topic above is empty.
       order-created-queue-url: ${ORDER_CREATED_QUEUE_URL:}
     dynamodb:
       order-status-table: ${ORDER_STATUS_TABLE:OrderStatus}

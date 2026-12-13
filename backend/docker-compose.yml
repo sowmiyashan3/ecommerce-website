@@ -86,6 +86,9 @@ services:
     environment:
       <<: *db
       DB_URL: jdbc:mysql://mysql:3306/thangamart_chat?createDatabaseIfNotExist=true
+      # The chatbot reads real products and the customer's orders from these.
+      PRODUCT_SERVICE_URL: http://product-service:8083/api/products
+      ORDER_SERVICE_URL: http://order-service:8085/api/orders
 
 volumes:
   mysql-data:

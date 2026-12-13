@@ -5,3 +5,4 @@
 *.tfplan
 crash.log
 # .terraform.lock.hcl SHOULD be committed (it pins provider versions).
+build/

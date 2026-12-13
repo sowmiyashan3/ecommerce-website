@@ -24,16 +24,19 @@ export default class ErrorBoundary extends React.Component {
       return this.props.children;
     }
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 p-6">
-        <div className="max-w-md text-center">
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">Something went wrong</h1>
-          <p className="text-gray-600 mb-6">
+      <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-lavender-50 via-cream to-blush-50 p-6">
+        <div className="card max-w-md px-8 py-12 text-center">
+          <div className="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-3xl bg-blush-100 text-4xl">
+            🧁
+          </div>
+          <h1 className="mb-2 text-2xl font-black text-ink-900">Something went wrong</h1>
+          <p className="mb-8 text-ink-500">
             Sorry, this page couldn&apos;t be shown. Please try again in a moment.
           </p>
           <button
             type="button"
             onClick={() => window.location.assign('/')}
-            className="px-5 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700"
+            className="btn-primary"
           >
             Back to the home page
           </button>

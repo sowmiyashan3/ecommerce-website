@@ -123,30 +123,30 @@ const Checkout = () => {
 
   if (orderPlaced) {
     return (
-      <div className="min-h-screen bg-gray-50">
+      <div className="min-h-screen bg-cream">
         <Header />
         <div className="max-w-3xl mx-auto px-4 py-12">
-          <div className="bg-white rounded-lg shadow-lg p-12 text-center">
-            <CheckCircle className="mx-auto mb-6 text-green-600" size={80} />
-            <h2 className="text-3xl font-bold text-gray-800 mb-4">
+          <div className="bg-white rounded-3xl shadow-soft-lg p-12 text-center">
+            <CheckCircle className="mx-auto mb-6 text-mint-600" size={80} />
+            <h2 className="text-3xl font-black text-ink-800 mb-4">
               Order Placed Successfully!
             </h2>
-            <p className="text-gray-600 mb-2">
+            <p className="text-ink-600 mb-2">
               Your order has been received and is being processed.
             </p>
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 my-6">
-              <Clock className="mx-auto mb-2 text-blue-600" size={32} />
-              <p className="text-blue-800 text-sm font-semibold">
+            <div className="bg-lavender-50 border border-ink-200 border-lavender-200 rounded-3xl p-4 my-6">
+              <Clock className="mx-auto mb-2 text-lavender-600" size={32} />
+              <p className="text-lavender-800 text-sm font-semibold">
                 Payment received
               </p>
-              <p className="text-blue-600 text-xs mt-1">
+              <p className="text-lavender-600 text-xs mt-1">
                 Thanks! Your payment went through and your order is confirmed.
               </p>
             </div>
-            <p className="text-gray-600 mb-8">
+            <p className="text-ink-600 mb-8">
               Redirecting to your orders...
             </p>
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-lavender-400 mx-auto"></div>
           </div>
         </div>
         <Footer />
@@ -155,14 +155,14 @@ const Checkout = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-cream">
       <Header />
 
-      <div className="max-w-7xl mx-auto px-4 py-6">
-        <h1 className="text-3xl font-bold text-gray-800 mb-6">Checkout</h1>
+      <div className="page-container py-6">
+        <h1 className="text-3xl font-black text-ink-800 mb-6">Checkout</h1>
 
         {errorMessage && (
-          <div className="mb-6 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded flex items-center gap-2">
+          <div className="mb-6 bg-rose-50 border border-ink-200 border-rose-200 text-rose-700 px-4 py-3 rounded-xl flex items-center gap-2">
             <AlertCircle size={20} />
             <span>{errorMessage}</span>
           </div>
@@ -171,22 +171,22 @@ const Checkout = () => {
         {/* Progress Steps */}
         <div className="mb-8">
           <div className="flex items-center justify-center gap-4">
-            <div className={`flex items-center ${currentStep >= 1 ? 'text-blue-600' : 'text-gray-400'}`}>
-              <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold ${currentStep >= 1 ? 'bg-blue-600 text-white' : 'bg-gray-200'}`}>
+            <div className={`flex items-center ${currentStep >= 1 ? 'text-lavender-600' : 'text-ink-400'}`}>
+              <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold ${currentStep >= 1 ? 'bg-lavender-500 text-white' : 'bg-ink-200'}`}>
                 1
               </div>
               <span className="ml-2 font-semibold">Shipping</span>
             </div>
-            <div className={`w-20 h-1 ${currentStep >= 2 ? 'bg-blue-600' : 'bg-gray-200'}`}></div>
-            <div className={`flex items-center ${currentStep >= 2 ? 'text-blue-600' : 'text-gray-400'}`}>
-              <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold ${currentStep >= 2 ? 'bg-blue-600 text-white' : 'bg-gray-200'}`}>
+            <div className={`w-20 h-1 ${currentStep >= 2 ? 'bg-lavender-500' : 'bg-ink-200'}`}></div>
+            <div className={`flex items-center ${currentStep >= 2 ? 'text-lavender-600' : 'text-ink-400'}`}>
+              <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold ${currentStep >= 2 ? 'bg-lavender-500 text-white' : 'bg-ink-200'}`}>
                 2
               </div>
               <span className="ml-2 font-semibold">Payment</span>
             </div>
-            <div className={`w-20 h-1 ${currentStep >= 3 ? 'bg-blue-600' : 'bg-gray-200'}`}></div>
-            <div className={`flex items-center ${currentStep >= 3 ? 'text-blue-600' : 'text-gray-400'}`}>
-              <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold ${currentStep >= 3 ? 'bg-blue-600 text-white' : 'bg-gray-200'}`}>
+            <div className={`w-20 h-1 ${currentStep >= 3 ? 'bg-lavender-500' : 'bg-ink-200'}`}></div>
+            <div className={`flex items-center ${currentStep >= 3 ? 'text-lavender-600' : 'text-ink-400'}`}>
+              <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold ${currentStep >= 3 ? 'bg-lavender-500 text-white' : 'bg-ink-200'}`}>
                 3
               </div>
               <span className="ml-2 font-semibold">Review</span>
@@ -199,10 +199,10 @@ const Checkout = () => {
           <div className="lg:col-span-2">
             {/* Step 1: Shipping Information */}
             {currentStep === 1 && (
-              <div className="bg-white rounded-lg shadow-lg p-6">
+              <div className="bg-white rounded-3xl shadow-soft-lg p-6">
                 <div className="flex items-center gap-3 mb-6">
-                  <Truck className="text-blue-600" size={28} />
-                  <h2 className="text-2xl font-bold text-gray-800">
+                  <Truck className="text-lavender-600" size={28} />
+                  <h2 className="text-2xl font-extrabold text-ink-800">
                     Shipping Information
                   </h2>
                 </div>
@@ -219,7 +219,7 @@ const Checkout = () => {
                         value={shippingInfo.fullName}
                         onChange={handleShippingChange}
                         required
-                        className="w-full px-4 py-2 border rounded focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                        className="w-full px-4 py-2 border border-ink-200 rounded-xl focus:ring-2 focus:ring-lavender-200 focus:border-lavender-400 focus:outline-none"
                       />
                     </div>
                     <div>
@@ -232,7 +232,7 @@ const Checkout = () => {
                         value={shippingInfo.email}
                         onChange={handleShippingChange}
                         required
-                        className="w-full px-4 py-2 border rounded focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                        className="w-full px-4 py-2 border border-ink-200 rounded-xl focus:ring-2 focus:ring-lavender-200 focus:border-lavender-400 focus:outline-none"
                       />
                     </div>
                   </div>
@@ -247,7 +247,7 @@ const Checkout = () => {
                       value={shippingInfo.phone}
                       onChange={handleShippingChange}
                       required
-                      className="w-full px-4 py-2 border rounded focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                      className="w-full px-4 py-2 border border-ink-200 rounded-xl focus:ring-2 focus:ring-lavender-200 focus:border-lavender-400 focus:outline-none"
                     />
                   </div>
 
@@ -261,7 +261,7 @@ const Checkout = () => {
                       value={shippingInfo.address}
                       onChange={handleShippingChange}
                       required
-                      className="w-full px-4 py-2 border rounded focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                      className="w-full px-4 py-2 border border-ink-200 rounded-xl focus:ring-2 focus:ring-lavender-200 focus:border-lavender-400 focus:outline-none"
                     />
                   </div>
 
@@ -276,7 +276,7 @@ const Checkout = () => {
                         value={shippingInfo.city}
                         onChange={handleShippingChange}
                         required
-                        className="w-full px-4 py-2 border rounded focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                        className="w-full px-4 py-2 border border-ink-200 rounded-xl focus:ring-2 focus:ring-lavender-200 focus:border-lavender-400 focus:outline-none"
                       />
                     </div>
                     <div>
@@ -289,7 +289,7 @@ const Checkout = () => {
                         value={shippingInfo.state}
                         onChange={handleShippingChange}
                         required
-                        className="w-full px-4 py-2 border rounded focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                        className="w-full px-4 py-2 border border-ink-200 rounded-xl focus:ring-2 focus:ring-lavender-200 focus:border-lavender-400 focus:outline-none"
                       />
                     </div>
                     <div>
@@ -302,14 +302,14 @@ const Checkout = () => {
                         value={shippingInfo.zipCode}
                         onChange={handleShippingChange}
                         required
-                        className="w-full px-4 py-2 border rounded focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                        className="w-full px-4 py-2 border border-ink-200 rounded-xl focus:ring-2 focus:ring-lavender-200 focus:border-lavender-400 focus:outline-none"
                       />
                     </div>
                   </div>
 
                   <button
                     type="submit"
-                    className="w-full bg-blue-600 text-white py-3 rounded-full font-bold hover:bg-blue-700 transition"
+                    className="w-full bg-lavender-500 text-white py-3 rounded-full font-bold hover:bg-lavender-600 transition"
                   >
                     Continue to Payment
                   </button>
@@ -319,10 +319,10 @@ const Checkout = () => {
 
             {/* Step 2: Payment Information */}
             {currentStep === 2 && (
-              <div className="bg-white rounded-lg shadow-lg p-6">
+              <div className="bg-white rounded-3xl shadow-soft-lg p-6">
                 <div className="flex items-center gap-3 mb-6">
-                  <CreditCard className="text-blue-600" size={28} />
-                  <h2 className="text-2xl font-bold text-gray-800">
+                  <CreditCard className="text-lavender-600" size={28} />
+                  <h2 className="text-2xl font-extrabold text-ink-800">
                     Payment Information
                   </h2>
                 </div>
@@ -339,7 +339,7 @@ const Checkout = () => {
                       onChange={handlePaymentChange}
                       placeholder="1234 5678 9012 3456"
                       required
-                      className="w-full px-4 py-2 border rounded focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                      className="w-full px-4 py-2 border border-ink-200 rounded-xl focus:ring-2 focus:ring-lavender-200 focus:border-lavender-400 focus:outline-none"
                     />
                   </div>
 
@@ -353,7 +353,7 @@ const Checkout = () => {
                       value={paymentInfo.cardName}
                       onChange={handlePaymentChange}
                       required
-                      className="w-full px-4 py-2 border rounded focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                      className="w-full px-4 py-2 border border-ink-200 rounded-xl focus:ring-2 focus:ring-lavender-200 focus:border-lavender-400 focus:outline-none"
                     />
                   </div>
 
@@ -369,7 +369,7 @@ const Checkout = () => {
                         onChange={handlePaymentChange}
                         placeholder="MM/YY"
                         required
-                        className="w-full px-4 py-2 border rounded focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                        className="w-full px-4 py-2 border border-ink-200 rounded-xl focus:ring-2 focus:ring-lavender-200 focus:border-lavender-400 focus:outline-none"
                       />
                     </div>
                     <div>
@@ -384,7 +384,7 @@ const Checkout = () => {
                         placeholder="123"
                         required
                         maxLength="4"
-                        className="w-full px-4 py-2 border rounded focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                        className="w-full px-4 py-2 border border-ink-200 rounded-xl focus:ring-2 focus:ring-lavender-200 focus:border-lavender-400 focus:outline-none"
                       />
                     </div>
                   </div>
@@ -393,13 +393,13 @@ const Checkout = () => {
                     <button
                       type="button"
                       onClick={() => setCurrentStep(1)}
-                      className="flex-1 bg-gray-200 text-gray-800 py-3 rounded-full font-bold hover:bg-gray-300 transition"
+                      className="flex-1 bg-ink-200 text-ink-800 py-3 rounded-full font-bold hover:bg-ink-300 transition"
                     >
                       Back
                     </button>
                     <button
                       type="submit"
-                      className="flex-1 bg-blue-600 text-white py-3 rounded-full font-bold hover:bg-blue-700 transition"
+                      className="flex-1 bg-lavender-500 text-white py-3 rounded-full font-bold hover:bg-lavender-600 transition"
                     >
                       Review Order
                     </button>
@@ -410,8 +410,8 @@ const Checkout = () => {
 
             {/* Step 3: Review Order */}
             {currentStep === 3 && (
-              <div className="bg-white rounded-lg shadow-lg p-6">
-                <h2 className="text-2xl font-bold text-gray-800 mb-6">
+              <div className="bg-white rounded-3xl shadow-soft-lg p-6">
+                <h2 className="text-2xl font-extrabold text-ink-800 mb-6">
                   Review Your Order
                 </h2>
 
@@ -425,7 +425,7 @@ const Checkout = () => {
                     <p>{shippingInfo.phone}</p>
                     <button
                       onClick={() => setCurrentStep(1)}
-                      className="text-blue-600 hover:underline text-sm mt-2"
+                      className="text-lavender-600 hover:underline text-sm mt-2"
                     >
                       Edit
                     </button>
@@ -437,7 +437,7 @@ const Checkout = () => {
                     <p>Card ending in {paymentInfo.cardNumber.slice(-4)}</p>
                     <button
                       onClick={() => setCurrentStep(2)}
-                      className="text-blue-600 hover:underline text-sm mt-2"
+                      className="text-lavender-600 hover:underline text-sm mt-2"
                     >
                       Edit
                     </button>
@@ -448,12 +448,12 @@ const Checkout = () => {
                     <h3 className="font-bold text-lg mb-4">Order Items</h3>
                     {cartItems.map((item) => (
                       <div key={item.id} className="flex gap-4 mb-4">
-                        <div className="w-16 h-16 bg-gray-50 rounded flex items-center justify-center">
-                          <ProductImage src={item.productImage} alt={item.productName} className="w-full h-full rounded" />
+                        <div className="w-16 h-16 bg-ink-50 rounded-xl flex items-center justify-center">
+                          <ProductImage src={item.productImage} alt={item.productName} className="w-full h-full rounded-xl" />
                         </div>
                         <div className="flex-1">
                           <p className="font-semibold">{item.productName || 'Product'}</p>
-                          <p className="text-sm text-gray-600">Qty: {item.quantity}</p>
+                          <p className="text-sm text-ink-600">Qty: {item.quantity}</p>
                         </div>
                         <div className="text-right">
                           <p className="font-bold">{formatPrice(item.subtotal)}</p>
@@ -466,7 +466,7 @@ const Checkout = () => {
                 <button
                   onClick={handlePlaceOrder}
                   disabled={processing}
-                  className="w-full bg-yellow-400 text-gray-800 py-3 rounded-full font-bold hover:bg-yellow-500 transition text-lg mt-6 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full bg-blush-300 text-blush-700 py-3 rounded-full font-bold hover:bg-blush-400 hover:text-white transition text-lg mt-6 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {processing ? 'Processing...' : 'Place Order'}
                 </button>
@@ -476,23 +476,23 @@ const Checkout = () => {
 
           {/* Order Summary Sidebar */}
           <div className="lg:col-span-1">
-            <div className="bg-white rounded-lg shadow-lg p-6 sticky top-24">
-              <h3 className="text-xl font-bold text-gray-800 mb-4">
+            <div className="bg-white rounded-3xl shadow-soft-lg p-6 sticky top-24">
+              <h3 className="text-xl font-bold text-ink-800 mb-4">
                 Order Summary
               </h3>
 
               <div className="space-y-3 mb-6">
                 <div className="flex justify-between">
-                  <span className="text-gray-600">Subtotal</span>
+                  <span className="text-ink-600">Subtotal</span>
                   <span className="font-semibold">{formatPrice(getCartTotal())}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-gray-600">Shipping</span>
-                  <span className="font-semibold text-green-600">FREE</span>
+                  <span className="text-ink-600">Shipping</span>
+                  <span className="font-semibold text-mint-600">FREE</span>
                 </div>
-                <div className="border-t pt-3 flex justify-between text-xl">
+                <div className="border-t border-ink-100 pt-3 flex justify-between text-xl">
                   <span className="font-bold">Total</span>
-                  <span className="font-bold text-blue-600">
+                  <span className="font-bold text-lavender-600">
                     {formatPrice(getCartTotal())}
                   </span>
                 </div>
@@ -501,7 +501,7 @@ const Checkout = () => {
               <div className="space-y-2 text-sm">
                 {cartItems.map((item) => (
                   <div key={item.id} className="flex justify-between">
-                    <span className="text-gray-600">
+                    <span className="text-ink-600">
                       {item.productName ? 
                         (item.productName.length > 20 ? item.productName.substring(0, 20) + '...' : item.productName)
                         : 'Product'

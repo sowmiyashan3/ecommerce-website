@@ -168,12 +168,12 @@ const Chatbot = () => {
       {!isOpen && (
         <button
           onClick={() => setIsOpen(true)}
-          className="fixed bottom-6 right-6 bg-blue-600 text-white p-4 rounded-full shadow-lg hover:bg-blue-700 transition z-50 group"
+          className="fixed bottom-6 right-6 bg-lavender-500 text-white p-4 rounded-full shadow-soft-lg hover:bg-lavender-600 transition z-50 group"
         >
           <MessageCircle size={28} />
-          <span className="absolute -top-2 -left-2 bg-green-500 w-4 h-4 rounded-full animate-pulse"></span>
+          <span className="absolute -top-2 -left-2 bg-mint-500 w-4 h-4 rounded-full animate-pulse"></span>
           {!isAuthenticated && (
-            <span className="absolute -top-10 right-0 bg-gray-800 text-white text-xs px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition whitespace-nowrap">
+            <span className="absolute -top-10 right-0 bg-ink-800 text-white text-xs px-2 py-1 rounded-xl opacity-0 group-hover:opacity-100 transition whitespace-nowrap">
               Chat with us!
             </span>
           )}
@@ -182,9 +182,9 @@ const Chatbot = () => {
 
       {/* Chat Window */}
       {isOpen && (
-        <div className="fixed bottom-6 right-6 w-96 h-[600px] bg-white rounded-lg shadow-2xl flex flex-col z-50">
+        <div className="fixed bottom-6 right-6 w-96 h-[600px] bg-white rounded-3xl shadow-2xl flex flex-col z-50">
           {/* Header */}
-          <div className="bg-blue-600 text-white p-4 rounded-t-lg flex items-center justify-between">
+          <div className="bg-lavender-500 text-white p-4 rounded-t-lg flex items-center justify-between">
             <div className="flex items-center gap-2">
               <MessageCircle size={24} />
               <div>
@@ -198,7 +198,7 @@ const Chatbot = () => {
               {messages.length > 1 && (
                 <button
                   onClick={handleClearChat}
-                  className="hover:bg-blue-700 p-2 rounded transition"
+                  className="hover:bg-lavender-600 p-2 rounded-xl transition"
                   title="Clear chat"
                 >
                   <Trash2 size={18} />
@@ -206,7 +206,7 @@ const Chatbot = () => {
               )}
               <button
                 onClick={() => setIsOpen(false)}
-                className="hover:bg-blue-700 p-2 rounded transition"
+                className="hover:bg-lavender-600 p-2 rounded-xl transition"
               >
                 <X size={20} />
               </button>
@@ -215,14 +215,14 @@ const Chatbot = () => {
 
           {/* Login Banner for Guests */}
           {!isAuthenticated && (
-            <div className="bg-yellow-50 border-b border-yellow-200 p-3">
+            <div className="bg-butter-50 border-b border-butter-200 p-3">
               <div className="flex items-center justify-between">
-                <p className="text-xs text-yellow-800">
+                <p className="text-xs text-butter-800">
                   Sign in for personalized help
                 </p>
                 <button
                   onClick={handleLoginPrompt}
-                  className="flex items-center gap-1 bg-yellow-400 text-gray-800 px-3 py-1 rounded text-xs font-semibold hover:bg-yellow-500 transition"
+                  className="flex items-center gap-1 bg-blush-300 text-blush-700 px-3 py-1 rounded-xl text-xs font-semibold hover:bg-blush-400 hover:text-white transition"
                 >
                   <LogIn size={14} />
                   Sign In
@@ -232,23 +232,23 @@ const Chatbot = () => {
           )}
 
           {/* Messages */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-gray-50">
+          <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-ink-50">
             {messages.map((msg, idx) => (
               <div key={idx}>
                 <div
                   className={`flex ${msg.isUser ? 'justify-end' : 'justify-start'}`}
                 >
                   <div
-                    className={`max-w-[80%] p-3 rounded-lg ${
+                    className={`max-w-[80%] p-3 rounded-3xl ${
                       msg.isUser
-                        ? 'bg-blue-600 text-white rounded-br-none'
-                        : 'bg-white text-gray-800 rounded-bl-none shadow'
+                        ? 'bg-lavender-500 text-white rounded-br-none'
+                        : 'bg-white text-ink-800 rounded-bl-none shadow'
                     }`}
                   >
                     <p className="text-sm whitespace-pre-wrap">{msg.text}</p>
                     <p
                       className={`text-xs mt-1 ${
-                        msg.isUser ? 'text-blue-100' : 'text-gray-500'
+                        msg.isUser ? 'text-lavender-100' : 'text-ink-500'
                       }`}
                     >
                       {msg.timestamp.toLocaleTimeString([], {
@@ -266,7 +266,7 @@ const Chatbot = () => {
                       <button
                         key={i}
                         onClick={() => handleSuggestedAction(action)}
-                        className="text-xs bg-blue-100 text-blue-700 px-3 py-1 rounded-full hover:bg-blue-200 transition"
+                        className="text-xs bg-lavender-100 text-lavender-700 px-3 py-1 rounded-full hover:bg-lavender-200 transition"
                       >
                         {action}
                       </button>
@@ -278,7 +278,7 @@ const Chatbot = () => {
 
             {isLoading && (
               <div className="flex justify-start">
-                <div className="bg-white text-gray-800 p-3 rounded-lg rounded-bl-none shadow">
+                <div className="bg-white text-ink-800 p-3 rounded-3xl rounded-bl-none shadow-soft">
                   <Loader className="animate-spin" size={20} />
                 </div>
               </div>
@@ -287,26 +287,26 @@ const Chatbot = () => {
           </div>
 
           {/* Input */}
-          <form onSubmit={handleSendMessage} className="p-4 border-t">
+          <form onSubmit={handleSendMessage} className="p-4 border-t border-ink-100">
             <div className="flex gap-2">
               <input
                 type="text"
                 value={inputMessage}
                 onChange={(e) => setInputMessage(e.target.value)}
                 placeholder="Type your message..."
-                className="flex-1 px-4 py-2 border rounded-full focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="flex-1 px-4 py-2 border border-ink-200 rounded-full focus:outline-none focus:ring-2 focus:ring-lavender-200 focus:border-lavender-400"
                 disabled={isLoading}
               />
               <button
                 type="submit"
                 disabled={isLoading || !inputMessage.trim()}
-                className="bg-blue-600 text-white p-2 rounded-full hover:bg-blue-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                className="bg-lavender-500 text-white p-2 rounded-full hover:bg-lavender-600 transition disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Send size={20} />
               </button>
             </div>
             {!isAuthenticated && (
-              <p className="text-xs text-gray-500 mt-2 text-center">
+              <p className="text-xs text-ink-500 mt-2 text-center">
                 💬 Chatting as guest
               </p>
             )}

@@ -1,147 +1,156 @@
 import React from 'react';
+import { SearchX, CloudOff, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import Header from '../components/Header';
 import ProductCard from '../components/ProductCard';
 import Footer from '../components/Footer';
+import EmptyState, { LoadingState } from '../components/EmptyState';
 import { useProducts } from '../context/ProductContext';
-import { ChevronDown } from 'lucide-react';
+
+const priceRanges = ['Under ₹500', '₹500 – ₹1,000', '₹1,000 – ₹2,500', '₹2,500 – ₹5,000', 'Over ₹5,000'];
+const sortOptions = ['Best match', 'Price: low to high', 'Price: high to low', 'Customer rating'];
 
 const ProductList = () => {
-  const { filteredProducts, categories, selectedCategory, setCategory, searchQuery, clearSearch } = useProducts();
-
-    const handleCategoryChange = (category) => {
-    setCategory(category);
-  };
+  const {
+    filteredProducts, categories, selectedCategory, setCategory,
+    searchQuery, clearSearch, isLoading, error, loadProducts,
+  } = useProducts();
 
   const handleClearFilters = () => {
     setCategory('All');
     clearSearch();
   };
 
+  const count = filteredProducts.length;
+  const title = searchQuery
+    ? `Results for “${searchQuery}”`
+    : selectedCategory && selectedCategory !== 'All' ? selectedCategory : 'All products';
+
+  let content;
+  if (isLoading) {
+    content = <LoadingState label="Loading products…" />;
+  } else if (error) {
+    content = (
+      <EmptyState
+        icon={CloudOff}
+        tint="peach"
+        title="We couldn't reach the store"
+        message="Our product catalogue isn't available right now. Please try again in a moment."
+        action={
+          <button onClick={loadProducts} className="btn-primary">
+            <RefreshCw size={16} /> Try again
+          </button>
+        }
+      />
+    );
+  } else if (count === 0) {
+    content = (
+      <EmptyState
+        icon={SearchX}
+        title="No products found"
+        message={searchQuery
+          ? `Nothing matched “${searchQuery}”. Try a different word or browse all products.`
+          : 'There is nothing in this category yet. Try another one or clear your filters.'}
+        action={<button onClick={handleClearFilters} className="btn-secondary">Clear filters</button>}
+      />
+    );
+  } else {
+    content = (
+      <div className="grid grid-cols-2 gap-4 sm:gap-5 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+        {filteredProducts.map((product) => (
+          <ProductCard key={product.id} product={product} />
+        ))}
+      </div>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-cream">
       <Header />
 
-      <div className="max-w-7xl mx-auto px-4 py-6">
-        {/* Header */}
-        <div className="mb-6">
-          {searchQuery && (
-            <h1 className="text-2xl font-bold text-gray-800 mb-2">
-              Search results for "{searchQuery}"
-            </h1>
+      <div className="page-container py-8">
+        {/* Page heading */}
+        <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="text-3xl font-black text-ink-900">{title}</h1>
+            {!isLoading && !error && (
+              <p className="mt-1 text-ink-500">
+                {count} {count === 1 ? 'product' : 'products'}
+              </p>
+            )}
+          </div>
+          {(searchQuery || selectedCategory !== 'All') && (
+            <button onClick={handleClearFilters} className="btn-ghost px-4 py-2">Clear filters</button>
           )}
-          <p className="text-gray-600">
-            {filteredProducts.length} {filteredProducts.length === 1 ? 'result' : 'results'} found
-          </p>
         </div>
 
-        <div className="flex gap-6">
-          {/* Sidebar Filter */}
-          <div className="w-64 flex-shrink-0">
-            <div className="bg-white rounded-lg shadow p-4 sticky top-24">
-              <h3 className="font-bold text-lg mb-4">Categories</h3>
-              <div className="space-y-2">
-                {categories.map((category) => (
-                  <button
-                    key={category}
-                    onClick={() => handleCategoryChange(category)}
-                    className={`w-full text-left px-3 py-2 rounded transition ${
-                      selectedCategory === category
-                        ? 'bg-blue-600 text-white'
-                        : 'hover:bg-gray-100 text-gray-700'
-                    }`}
-                  >
-                    {category}
-                  </button>
-                ))}
-              </div>
-
-              <div className="mt-6 pt-6 border-t">
-                <h3 className="font-bold text-lg mb-4">Price Range</h3>
-                <div className="space-y-2">
-                  <label className="flex items-center">
-                    <input type="checkbox" className="mr-2" />
-                    <span className="text-sm">Under $25</span>
-                  </label>
-                  <label className="flex items-center">
-                    <input type="checkbox" className="mr-2" />
-                    <span className="text-sm">$25 - $50</span>
-                  </label>
-                  <label className="flex items-center">
-                    <input type="checkbox" className="mr-2" />
-                    <span className="text-sm">$50 - $100</span>
-                  </label>
-                  <label className="flex items-center">
-                    <input type="checkbox" className="mr-2" />
-                    <span className="text-sm">$100 - $200</span>
-                  </label>
-                  <label className="flex items-center">
-                    <input type="checkbox" className="mr-2" />
-                    <span className="text-sm">Over $200</span>
-                  </label>
-                </div>
-              </div>
-
-              <div className="mt-6 pt-6 border-t">
-                <h3 className="font-bold text-lg mb-4">Rating</h3>
-                <div className="space-y-2">
-                  <label className="flex items-center">
-                    <input type="checkbox" className="mr-2" />
-                    <span className="text-sm">⭐⭐⭐⭐ & Up</span>
-                  </label>
-                  <label className="flex items-center">
-                    <input type="checkbox" className="mr-2" />
-                    <span className="text-sm">⭐⭐⭐ & Up</span>
-                  </label>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Product Grid */}
-          <div className="flex-1">
-            {/* Sort Bar */}
-            <div className="bg-white rounded-lg shadow p-4 mb-6 flex items-center justify-between">
-              <span className="text-gray-700 font-medium">Sort by:</span>
-              <div className="flex gap-4">
-                <button className="flex items-center gap-1 text-blue-600 hover:underline">
-                  Best Match <ChevronDown size={16} />
-                </button>
-                <button className="text-gray-700 hover:text-blue-600">
-                  Price: Low to High
-                </button>
-                <button className="text-gray-700 hover:text-blue-600">
-                  Price: High to Low
-                </button>
-                <button className="text-gray-700 hover:text-blue-600">
-                  Customer Rating
-                </button>
-              </div>
-            </div>
-
-            {/* Products */}
-            {filteredProducts.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                {filteredProducts.map((product) => (
-                  <ProductCard key={product.id} product={product} />
-                ))}
-              </div>
-            ) : (
-              <div className="bg-white rounded-lg shadow p-12 text-center">
-                <div className="text-6xl mb-4">🔍</div>
-                <h3 className="text-xl font-bold text-gray-800 mb-2">
-                  No products found
+        <div className="flex flex-col gap-6 lg:flex-row">
+          {/* Sidebar filters */}
+          <aside className="lg:w-64 lg:flex-shrink-0">
+            <div className="card space-y-6 p-5 lg:sticky lg:top-32">
+              <div>
+                <h3 className="mb-3 flex items-center gap-2 font-extrabold text-ink-900">
+                  <SlidersHorizontal size={16} className="text-lavender-500" /> Categories
                 </h3>
-                <p className="text-gray-600 mb-4">
-                  Try adjusting your search or filters
-                </p>
-                <button
-                  onClick={handleClearFilters}
-                  className="bg-blue-600 text-white px-6 py-2 rounded hover:bg-blue-700"
-                >
-                  Clear Filters
-                </button>
+                <div className="flex flex-wrap gap-2 lg:flex-col lg:gap-1">
+                  {categories.map((category) => (
+                    <button
+                      key={category}
+                      onClick={() => setCategory(category)}
+                      className={`rounded-full px-4 py-2 text-left text-sm font-semibold transition lg:rounded-2xl ${
+                        selectedCategory === category
+                          ? 'bg-lavender-500 text-white shadow-glow'
+                          : 'bg-ink-50 text-ink-600 hover:bg-lavender-50 hover:text-lavender-700 lg:bg-transparent'
+                      }`}
+                    >
+                      {category}
+                    </button>
+                  ))}
+                </div>
               </div>
-            )}
+
+              <div className="hidden border-t border-ink-100 pt-5 lg:block">
+                <h3 className="mb-3 font-extrabold text-ink-900">Price</h3>
+                <div className="space-y-2">
+                  {priceRanges.map((range) => (
+                    <label key={range} className="flex cursor-pointer items-center gap-2 text-sm text-ink-600">
+                      <input type="checkbox" className="h-4 w-4 rounded accent-lavender-500" />
+                      {range}
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div className="hidden border-t border-ink-100 pt-5 lg:block">
+                <h3 className="mb-3 font-extrabold text-ink-900">Rating</h3>
+                <div className="space-y-2">
+                  {['4 ★ & up', '3 ★ & up'].map((r) => (
+                    <label key={r} className="flex cursor-pointer items-center gap-2 text-sm text-ink-600">
+                      <input type="checkbox" className="h-4 w-4 rounded accent-lavender-500" />
+                      {r}
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </aside>
+
+          {/* Products */}
+          <div className="min-w-0 flex-1">
+            <div className="card mb-6 flex flex-wrap items-center gap-2 p-2 pl-5">
+              <span className="mr-2 text-sm font-bold text-ink-500">Sort by</span>
+              {sortOptions.map((option, i) => (
+                <button
+                  key={option}
+                  className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${
+                    i === 0 ? 'bg-lavender-100 text-lavender-700' : 'text-ink-500 hover:bg-lavender-50 hover:text-lavender-700'
+                  }`}
+                >
+                  {option}
+                </button>
+              ))}
+            </div>
+
+            {content}
           </div>
         </div>
       </div>

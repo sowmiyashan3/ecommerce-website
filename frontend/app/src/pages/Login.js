@@ -56,24 +56,24 @@ const Login = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-cream">
       <Header />
 
       <div className="max-w-md mx-auto px-4 py-12">
-        <div className="bg-white rounded-lg shadow-lg p-8">
+        <div className="bg-white rounded-3xl shadow-soft-lg p-8">
           <div className="text-center mb-8">
-            <h1 className="text-3xl font-bold text-gray-800 mb-2">
+            <h1 className="text-3xl font-black text-ink-800 mb-2">
               {isLogin ? 'Sign In' : 'Create Account'}
             </h1>
-            <p className="text-gray-600">
+            <p className="text-ink-600">
               {isLogin
                 ? 'Welcome back! Sign in to your account'
-                : 'Join mart today and start shopping'}
+                : 'Join T-mart today and start shopping'}
             </p>
           </div>
 
           {error && (
-            <div className="bg-red-50 text-red-600 p-3 rounded mb-4 text-sm">
+            <div className="bg-rose-50 text-rose-600 p-3 rounded-xl mb-4 text-sm">
               {error}
             </div>
           )}
@@ -91,7 +91,7 @@ const Login = () => {
                     value={formData.firstName}
                     onChange={handleChange}
                     required={!isLogin}
-                    className="w-full px-4 py-3 border rounded focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                    className="w-full px-4 py-3 border border-ink-200 rounded-xl focus:ring-2 focus:ring-lavender-200 focus:border-lavender-400 focus:outline-none"
                     placeholder="John"
                   />
                 </div>
@@ -106,7 +106,7 @@ const Login = () => {
                     value={formData.lastName}
                     onChange={handleChange}
                     required={!isLogin}
-                    className="w-full px-4 py-3 border rounded focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                    className="w-full px-4 py-3 border border-ink-200 rounded-xl focus:ring-2 focus:ring-lavender-200 focus:border-lavender-400 focus:outline-none"
                     placeholder="Doe"
                   />
                 </div>
@@ -123,7 +123,7 @@ const Login = () => {
                 value={formData.email}
                 onChange={handleChange}
                 required
-                className="w-full px-4 py-3 border rounded focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                className="w-full px-4 py-3 border border-ink-200 rounded-xl focus:ring-2 focus:ring-lavender-200 focus:border-lavender-400 focus:outline-none"
                 placeholder="john@example.com"
               />
             </div>
@@ -138,7 +138,7 @@ const Login = () => {
                 value={formData.password}
                 onChange={handleChange}
                 required
-                className="w-full px-4 py-3 border rounded focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                className="w-full px-4 py-3 border border-ink-200 rounded-xl focus:ring-2 focus:ring-lavender-200 focus:border-lavender-400 focus:outline-none"
                 placeholder="••••••••"
               />
             </div>
@@ -154,7 +154,7 @@ const Login = () => {
                   value={formData.confirmPassword}
                   onChange={handleChange}
                   required={!isLogin}
-                  className="w-full px-4 py-3 border rounded focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                  className="w-full px-4 py-3 border border-ink-200 rounded-xl focus:ring-2 focus:ring-lavender-200 focus:border-lavender-400 focus:outline-none"
                   placeholder="••••••••"
                 />
               </div>
@@ -162,7 +162,7 @@ const Login = () => {
 
             <button
               type="submit"
-              className="w-full bg-blue-600 text-white py-3 rounded-full font-bold hover:bg-blue-700 transition text-lg"
+              className="w-full bg-lavender-500 text-white py-3 rounded-full font-bold hover:bg-lavender-600 transition text-lg"
             >
               {isLogin ? 'Sign In' : 'Create Account'}
             </button>
@@ -170,14 +170,14 @@ const Login = () => {
 
           {isLogin && (
             <div className="text-center mt-4">
-              <button className="text-blue-600 hover:underline text-sm">
+              <button className="text-lavender-600 hover:underline text-sm">
                 Forgot your password?
               </button>
             </div>
           )}
 
           <div className="mt-6 text-center">
-            <p className="text-gray-600 text-sm">
+            <p className="text-ink-600 text-sm">
               {isLogin ? "Don't have an account?" : 'Already have an account?'}{' '}
               <button
                 onClick={() => {
@@ -191,16 +191,16 @@ const Login = () => {
                     confirmPassword: '',
                   });
                 }}
-                className="text-blue-600 hover:underline font-semibold"
+                className="text-lavender-600 hover:underline font-semibold"
               >
                 {isLogin ? 'Sign Up' : 'Sign In'}
               </button>
             </p>
           </div>
 
-          <div className="mt-8 pt-6 border-t">
-            <p className="text-xs text-gray-500 text-center">
-              By continuing, you agree to mart's Terms of Service and Privacy Policy
+          <div className="mt-8 pt-6 border-t border-ink-100">
+            <p className="text-xs text-ink-500 text-center">
+              By continuing, you agree to T-mart's Terms of Service and Privacy Policy
             </p>
           </div>
         </div>

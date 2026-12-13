@@ -31,10 +31,10 @@ const ProductDetail = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50">
+      <div className="min-h-screen bg-cream">
         <Header />
         <div className="flex justify-center py-24">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-lavender-400"></div>
         </div>
       </div>
     );
@@ -42,13 +42,13 @@ const ProductDetail = () => {
 
   if (!product) {
     return (
-      <div className="min-h-screen bg-gray-50">
+      <div className="min-h-screen bg-cream">
         <Header />
-        <div className="max-w-7xl mx-auto px-4 py-12 text-center">
-          <h2 className="text-2xl font-bold text-gray-800 mb-4">Product not found</h2>
+        <div className="page-container py-12 text-center">
+          <h2 className="text-2xl font-extrabold text-ink-800 mb-4">Product not found</h2>
           <button
             onClick={() => navigate('/')}
-            className="bg-blue-600 text-white px-6 py-2 rounded hover:bg-blue-700"
+            className="bg-lavender-500 text-white px-6 py-2 rounded-xl hover:bg-lavender-600"
           >
             Back to Home
           </button>
@@ -70,24 +70,24 @@ const ProductDetail = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-cream">
       <Header />
 
-      <div className="max-w-7xl mx-auto px-4 py-6">
+      <div className="page-container py-6">
         {/* Breadcrumb */}
         <button
           onClick={() => navigate(-1)}
-          className="flex items-center gap-2 text-blue-600 hover:underline mb-6"
+          className="flex items-center gap-2 text-lavender-600 hover:underline mb-6"
         >
           <ArrowLeft size={20} />
           Back to products
         </button>
 
-        <div className="bg-white rounded-lg shadow-lg overflow-hidden">
+        <div className="bg-white rounded-3xl shadow-soft-lg overflow-hidden">
           <div className="grid md:grid-cols-2 gap-8 p-8">
             {/* Product Image */}
             <div>
-              <div className="flex items-center justify-center bg-gray-50 rounded-lg p-6 h-96">
+              <div className="flex items-center justify-center bg-ink-50 rounded-3xl p-6 h-96">
                 <ProductImage src={selectedImage} alt={product.name} className="h-full w-full" />
               </div>
               {product.imageUrls && product.imageUrls.length > 1 && (
@@ -96,7 +96,7 @@ const ProductDetail = () => {
                     <button
                       key={url}
                       onClick={() => setSelectedImage(url)}
-                      className={`w-16 h-16 bg-gray-50 rounded border-2 ${selectedImage === url ? 'border-blue-600' : 'border-transparent'}`}
+                      className={`w-16 h-16 bg-ink-50 rounded-xl border-2 ${selectedImage === url ? 'border-lavender-400' : 'border-transparent'}`}
                     >
                       <ProductImage src={url} alt={product.name} className="h-full w-full" />
                     </button>
@@ -107,7 +107,7 @@ const ProductDetail = () => {
 
             {/* Product Info */}
             <div>
-              <h1 className="text-3xl font-bold text-gray-800 mb-4">
+              <h1 className="text-3xl font-black text-ink-800 mb-4">
                 {product.name}
               </h1>
 
@@ -124,49 +124,49 @@ const ProductDetail = () => {
                   ))}
                 </div>
                 <span className="font-semibold">{product.rating}</span>
-                <span className="text-gray-500">({product.reviewCount || 0} reviews)</span>
+                <span className="text-ink-500">({product.reviewCount || 0} reviews)</span>
               </div>
 
               {/* Price */}
               <div className="mb-6">
                 <div className="flex items-baseline gap-3 mb-2">
-                  <span className="text-4xl font-bold text-blue-600">
+                  <span className="text-4xl font-black text-lavender-600">
                     {formatPrice(product.price)}
                   </span>
                   {product.originalPrice && (
                     <>
-                      <span className="text-xl text-gray-500 line-through">
+                      <span className="text-xl text-ink-500 line-through">
                         {formatPrice(product.originalPrice)}
                       </span>
-                      <span className="bg-red-100 text-red-600 px-2 py-1 rounded text-sm font-bold">
+                      <span className="bg-rose-100 text-rose-600 px-2 py-1 rounded-xl text-sm font-bold">
                         Save {formatPrice(product.originalPrice - product.price)}
                       </span>
                     </>
                   )}
                 </div>
-                <p className="text-sm text-gray-600">Price when purchased online</p>
+                <p className="text-sm text-ink-600">Price when purchased online</p>
               </div>
 
               {/* Description */}
-              <div className="mb-6 pb-6 border-b">
+              <div className="mb-6 pb-6 border-b border-ink-100">
                 <h3 className="font-bold text-lg mb-2">About this item</h3>
-                <p className="text-gray-700">{product.description}</p>
+                <p className="text-ink-700">{product.description}</p>
               </div>
 
               {/* Features */}
               <div className="mb-6 space-y-3">
                 <div className="flex items-center gap-3">
-                  <Truck className="text-green-600" size={24} />
+                  <Truck className="text-mint-600" size={24} />
                   <div>
                     <p className="font-semibold">Free shipping</p>
-                    <p className="text-sm text-gray-600">Arrives by Dec 28</p>
+                    <p className="text-sm text-ink-600">Arrives by Dec 28</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
-                  <Shield className="text-blue-600" size={24} />
+                  <Shield className="text-lavender-600" size={24} />
                   <div>
                     <p className="font-semibold">90-day returns</p>
-                    <p className="text-sm text-gray-600">Free & easy returns</p>
+                    <p className="text-sm text-ink-600">Free & easy returns</p>
                   </div>
                 </div>
               </div>
@@ -177,7 +177,7 @@ const ProductDetail = () => {
                 <div className="flex items-center gap-3">
                   <button
                     onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                    className="bg-gray-200 hover:bg-gray-300 px-4 py-2 rounded font-bold"
+                    className="bg-ink-200 hover:bg-ink-300 px-4 py-2 rounded-xl font-bold"
                   >
                     -
                   </button>
@@ -186,7 +186,7 @@ const ProductDetail = () => {
                   </span>
                   <button
                     onClick={() => setQuantity(Math.min(99, quantity + 1))}
-                    className="bg-gray-200 hover:bg-gray-300 px-4 py-2 rounded font-bold"
+                    className="bg-ink-200 hover:bg-ink-300 px-4 py-2 rounded-xl font-bold"
                   >
                     +
                   </button>
@@ -197,13 +197,13 @@ const ProductDetail = () => {
               <div className="space-y-3">
                 <button
                   onClick={handleAddToCart}
-                  className="w-full bg-blue-600 text-white py-3 rounded-full font-bold hover:bg-blue-700 transition text-lg"
+                  className="w-full bg-lavender-500 text-white py-3 rounded-full font-bold hover:bg-lavender-600 transition text-lg"
                 >
                   Add to Cart
                 </button>
                 <button
                   onClick={handleBuyNow}
-                  className="w-full bg-yellow-400 text-gray-800 py-3 rounded-full font-bold hover:bg-yellow-500 transition text-lg"
+                  className="w-full bg-blush-300 text-blush-700 py-3 rounded-full font-bold hover:bg-blush-400 hover:text-white transition text-lg"
                 >
                   Buy Now
                 </button>
@@ -212,22 +212,22 @@ const ProductDetail = () => {
           </div>
 
           {/* Additional Info */}
-          <div className="border-t p-8">
-            <h3 className="text-2xl font-bold mb-4">Product Specifications</h3>
+          <div className="border-t border-ink-100 p-8">
+            <h3 className="text-2xl font-extrabold mb-4">Product Specifications</h3>
             <div className="grid md:grid-cols-2 gap-4">
-              <div className="flex justify-between py-2 border-b">
+              <div className="flex justify-between py-2 border-b border-ink-100">
                 <span className="font-semibold">Category:</span>
                 <span>{product.category}</span>
               </div>
-              <div className="flex justify-between py-2 border-b">
+              <div className="flex justify-between py-2 border-b border-ink-100">
                 <span className="font-semibold">Item ID:</span>
                 <span>#{product.id.toString().padStart(6, '0')}</span>
               </div>
-              <div className="flex justify-between py-2 border-b">
+              <div className="flex justify-between py-2 border-b border-ink-100">
                 <span className="font-semibold">Availability:</span>
-                <span className="text-green-600 font-semibold">In Stock</span>
+                <span className="text-mint-600 font-semibold">In Stock</span>
               </div>
-              <div className="flex justify-between py-2 border-b">
+              <div className="flex justify-between py-2 border-b border-ink-100">
                 <span className="font-semibold">Shipping:</span>
                 <span>Free 2-day shipping</span>
               </div>

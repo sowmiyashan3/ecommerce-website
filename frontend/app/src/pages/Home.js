@@ -1,10 +1,23 @@
 // src/pages/Home.js
 import React, { useCallback, useState, useEffect } from 'react';
+import { ArrowRight, Zap, Sparkles, PackageOpen, RefreshCw, Crown } from 'lucide-react';
 import Header from '../components/Header';
 import ProductCard from '../components/ProductCard';
 import Footer from '../components/Footer';
+import EmptyState, { LoadingState } from '../components/EmptyState';
 import { useProducts } from '../context/ProductContext';
 import { useNavigate } from 'react-router-dom';
+
+const shopByCategory = [
+  { name: 'Electronics', icon: '💻', color: 'bg-sky-100 hover:bg-sky-200' },
+  { name: 'Clothing', icon: '👕', color: 'bg-blush-100 hover:bg-blush-200' },
+  { name: 'Home', icon: '🏠', color: 'bg-mint-100 hover:bg-mint-200' },
+  { name: 'Sports', icon: '⚽', color: 'bg-peach-100 hover:bg-peach-200' },
+  { name: 'Toys', icon: '🧸', color: 'bg-lavender-100 hover:bg-lavender-200' },
+  { name: 'Beauty', icon: '💄', color: 'bg-blush-50 hover:bg-blush-100' },
+  { name: 'Garden', icon: '🌱', color: 'bg-mint-50 hover:bg-mint-100' },
+  { name: 'Books', icon: '📚', color: 'bg-butter-100 hover:bg-butter-200' },
+];
 
 const Home = () => {
   const { getFlashDeals, getTopDeals, setCategory, categories } = useProducts();
@@ -33,144 +46,141 @@ const Home = () => {
     loadDeals();
   }, [loadDeals]);
 
-
-
-  const shopByCategory = [
-    { name: 'Electronics', icon: '💻', color: 'bg-blue-100' },
-    { name: 'Clothing', icon: '👕', color: 'bg-pink-100' },
-    { name: 'Home', icon: '🏠', color: 'bg-green-100' },
-    { name: 'Sports', icon: '⚽', color: 'bg-orange-100' },
-    { name: 'Toys', icon: '🧸', color: 'bg-purple-100' },
-    { name: 'Beauty', icon: '💄', color: 'bg-red-100' },
-    { name: 'Garden', icon: '🌱', color: 'bg-lime-100' },
-    { name: 'Books', icon: '📚', color: 'bg-indigo-100' },
-  ];
-
   const handleCategoryClick = (categoryName) => {
     setCategory(categories.includes(categoryName) ? categoryName : 'All');
     navigate('/products');
   };
 
-  const handleViewAllDeals = () => {
-    navigate('/products');
-  };
-
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-gray-50">
-        <Header />
-        <div className="flex items-center justify-center h-96">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
-        </div>
-        <Footer />
-      </div>
-    );
-  }
+  const noDeals = !loading && flashDeals.length === 0 && topDeals.length === 0;
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-cream">
       <Header />
 
-      {/* Hero Banner */}
-      <div className="bg-gradient-to-r from-blue-500 to-blue-700 text-white py-12">
-        <div className="max-w-7xl mx-auto px-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-4xl font-bold mb-2">Holiday Savings Are Here! 🎄</h2>
-              <p className="text-xl mb-4">Save big on everything you need this season</p>
-              <button 
-                onClick={() => navigate('/products')}
-                className="bg-yellow-400 text-blue-800 px-8 py-3 rounded-full font-bold hover:bg-yellow-500 transition"
-              >
-                Shop Now
-              </button>
+      {/* Hero */}
+      <section className="page-container pt-6">
+        <div className="relative overflow-hidden rounded-4xl bg-gradient-to-br from-lavender-100 via-blush-100 to-peach-100 px-6 py-12 sm:px-12 lg:py-16">
+          <div className="pointer-events-none absolute -right-16 -top-16 h-72 w-72 rounded-full bg-white/40 blur-2xl" />
+          <div className="pointer-events-none absolute -bottom-24 left-1/3 h-72 w-72 rounded-full bg-mint-100/70 blur-3xl" />
+          <div className="relative flex flex-col items-start justify-between gap-8 md:flex-row md:items-center">
+            <div className="max-w-2xl">
+              <span className="chip mb-4 bg-white/80 text-lavender-700">
+                <Sparkles size={14} /> Holiday sale is live
+              </span>
+              <h1 className="mb-4 text-4xl font-black leading-tight text-ink-900 sm:text-5xl lg:text-6xl">
+                Soft prices for the <span className="text-lavender-600">cosiest</span> season.
+              </h1>
+              <p className="mb-8 text-lg text-ink-600">
+                Save big on gifts, gadgets and home comforts. Free delivery on every order.
+              </p>
+              <div className="flex flex-wrap gap-3">
+                <button onClick={() => navigate('/products')} className="btn-primary px-8">
+                  Shop now <ArrowRight size={18} />
+                </button>
+                <button onClick={() => handleCategoryClick('Electronics')} className="btn-secondary">
+                  Browse gadgets
+                </button>
+              </div>
             </div>
-            <div className="text-8xl">🎁</div>
-          </div>
-        </div>
-      </div>
-
-      {/* Flash Deals Banner */}
-      {flashDeals.length > 0 && (
-        <>
-          <div className="bg-red-600 text-white py-3">
-            <div className="max-w-7xl mx-auto px-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xl font-bold">⚡ Flash Deals - Ending Soon!</h3>
-                <span className="text-lg font-semibold">Limited Time!</span>
+            <div className="hidden select-none md:block">
+              <div className="relative flex h-56 w-56 items-center justify-center rounded-full bg-white/60 text-9xl shadow-soft-lg lg:h-64 lg:w-64">
+                🎁
+                <span className="absolute -left-4 top-6 rounded-2xl bg-white px-3 py-2 text-sm font-extrabold text-blush-600 shadow-soft">
+                  Up to 40% off
+                </span>
               </div>
             </div>
           </div>
+        </div>
+      </section>
 
-          <div className="max-w-7xl mx-auto px-4 py-6">
-            {/* Flash Deals Section */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-              {flashDeals.map(deal => (
-                <ProductCard 
-                  key={deal.id} 
-                  product={deal} 
-                  isFlashDeal={true}
-                />
-              ))}
-            </div>
-          </div>
-        </>
-      )}
-
-      <div className="max-w-7xl mx-auto px-4 py-6">
-        {/* Shop by Category */}
-        <div className="mb-8">
-          <h3 className="text-2xl font-bold mb-4 text-gray-800">Shop by Category</h3>
-          <div className="grid grid-cols-4 md:grid-cols-8 gap-4">
-            {shopByCategory.map((cat, idx) => (
-              <button 
-                key={idx} 
+      <main className="page-container space-y-14 py-10">
+        {/* Shop by category */}
+        <section>
+          <h2 className="section-title mb-5">Shop by category</h2>
+          <div className="grid grid-cols-4 gap-3 sm:gap-4 lg:grid-cols-8">
+            {shopByCategory.map((cat) => (
+              <button
+                key={cat.name}
                 onClick={() => handleCategoryClick(cat.name)}
-                className={`${cat.color} rounded-lg p-4 hover:scale-105 transition flex flex-col items-center gap-2`}
+                className={`${cat.color} group flex flex-col items-center gap-2 rounded-3xl px-2 py-5 transition duration-300 hover:-translate-y-1`}
               >
-                <span className="text-4xl">{cat.icon}</span>
-                <span className="text-xs font-semibold text-gray-700">{cat.name}</span>
+                <span className="text-4xl transition group-hover:scale-110">{cat.icon}</span>
+                <span className="text-xs font-bold text-ink-700 sm:text-sm">{cat.name}</span>
               </button>
             ))}
           </div>
-        </div>
+        </section>
 
-        {/* Top Deals Section */}
-        {topDeals.length > 0 && (
-          <div>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-2xl font-bold text-gray-800">Top Deals</h3>
-              <button 
-                onClick={handleViewAllDeals}
-                className="text-blue-600 hover:underline font-semibold"
-              >
-                View All
-              </button>
+        {loading && <LoadingState label="Finding today's best deals…" />}
+
+        {/* Flash deals */}
+        {flashDeals.length > 0 && (
+          <section>
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+              <h2 className="section-title flex items-center gap-3">
+                <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-blush-100 text-blush-500">
+                  <Zap size={20} className="fill-blush-400" />
+                </span>
+                Flash deals
+              </h2>
+              <span className="chip bg-blush-100 px-4 py-1.5 text-sm text-blush-600">Ending soon · limited stock</span>
             </div>
-            
-            <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4">
-              {topDeals.map(deal => (
-                <ProductCard 
-                  key={deal.id} 
-                  product={deal}
-                />
+            <div className="grid grid-cols-2 gap-4 sm:gap-5 lg:grid-cols-4">
+              {flashDeals.map((deal) => (
+                <ProductCard key={deal.id} product={deal} isFlashDeal={true} />
               ))}
             </div>
-          </div>
+          </section>
         )}
 
-        {/* mart+ Banner */}
-        <div className="mt-8 bg-gradient-to-r from-yellow-400 to-yellow-500 rounded-lg p-8 flex items-center justify-between">
-          <div>
-            <h3 className="text-3xl font-bold text-blue-900 mb-2">Try T-mart+ free for 30 days</h3>
-            <p className="text-blue-800 mb-4">Free delivery, member prices, and more!</p>
-            <button className="bg-blue-600 text-white px-6 py-3 rounded-full font-bold hover:bg-blue-700">
-              Start Free Trial
-            </button>
+        {/* Top deals */}
+        {topDeals.length > 0 && (
+          <section>
+            <div className="mb-5 flex items-center justify-between">
+              <h2 className="section-title">Top deals</h2>
+              <button onClick={() => navigate('/products')} className="link flex items-center gap-1">
+                View all <ArrowRight size={16} />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-4 sm:gap-5 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+              {topDeals.map((deal) => (
+                <ProductCard key={deal.id} product={deal} />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* No deals (e.g. the product service isn't running yet) */}
+        {noDeals && (
+          <EmptyState
+            icon={PackageOpen}
+            tint="peach"
+            title="Our shelves are being stocked"
+            message="We couldn't load today's deals just now. Please check back in a little while."
+            action={
+              <button onClick={loadDeals} className="btn-secondary">
+                <RefreshCw size={16} /> Try again
+              </button>
+            }
+          />
+        )}
+
+        {/* T-mart+ banner */}
+        <section className="relative overflow-hidden rounded-4xl bg-gradient-to-r from-butter-100 via-peach-100 to-blush-100 p-8 sm:p-12">
+          <div className="pointer-events-none absolute -right-10 -top-10 h-52 w-52 rounded-full bg-white/50 blur-2xl" />
+          <div className="relative flex flex-col items-start justify-between gap-6 md:flex-row md:items-center">
+            <div>
+              <span className="chip mb-3 bg-white/80 text-peach-600">
+                <Crown size={14} /> Membership
+              </span>
+              <h3 className="mb-2 text-3xl font-black text-ink-900">Try T-mart+ free for 30 days</h3>
+              <p className="text-ink-600">Free delivery, member-only prices, early access to sales and more.</p>
+            </div>
+            <button className="btn-primary px-8">Start free trial</button>
           </div>
-          <div className="text-8xl">⭐</div>
-        </div>
-      </div>
+        </section>
+      </main>
 
       <Footer />
     </div>

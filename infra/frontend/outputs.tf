@@ -12,3 +12,8 @@ output "instance_id" {
   description = "Used by the deploy workflow in Step 4, and to find the server in the console."
   value       = aws_instance.web.id
 }
+
+output "artifacts_bucket" {
+  description = "Where the deploy workflow uploads builds."
+  value       = aws_s3_bucket.artifacts.bucket
+}

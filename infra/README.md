@@ -171,3 +171,37 @@ exactly the `github_actions_role_arn` output.
 **Habit to build:** before pushing a `.tf` change, run `terraform plan` locally so you're
 not surprised by what GitHub applies. (Teams usually run plan on a pull request and
 apply after merge. You push straight to main, so the local plan is your review.)
+
+## Step 4: build and deploy the React app (`.github/workflows/frontend-deploy.yml`)
+
+**The idea**
+
+```
+push to main ─▶ GitHub: npm ci ─▶ npm test ─▶ npm run build ─▶ site.tar.gz
+                                                                  │ upload
+                                                                  ▼
+                                              S3 "artifacts" bucket (private)
+                                                                  │ download
+GitHub ─▶ Systems Manager: "run this script" ─▶ EC2 ─────────────┘
+                                                 └─ unpack to a new folder, swap it in
+```
+
+GitHub can't copy files onto the server directly, because we never opened SSH. So it
+leaves the build in a private S3 bucket (think parcel locker), then uses **Systems
+Manager** (the same thing behind Session Manager) to tell the server: "fetch it and
+install it". No open ports, no keys.
+
+**What changed**
+
+| File | Change |
+|------|--------|
+| `infra/frontend/artifacts.tf` (new) | The artifacts bucket (private, old builds deleted after 30 days), and permission for the server to *read* from it. |
+| `infra/frontend/outputs.tf` | Adds `artifacts_bucket`. |
+| `.github/workflows/frontend-deploy.yml` (new) | Build, test, upload, install, then `curl` the site to check it answers. The workflow finds the bucket and server by name, so no new secrets are needed. |
+| `.github/workflows/backend-ci.yml` (new, optional) | Runs the backend tests (`mvn verify`), which used to be part of the Azure workflow. Nothing is deployed. |
+
+**Order matters:** the bucket must exist before the first deploy. That's why the push
+is split into two commits (infra first, then the workflows).
+
+**Rolling back:** the previous version stays on the server in `/var/www/ecommerce.old`.
+The cleaner way: in the Actions tab, re-run the deploy of an older commit.

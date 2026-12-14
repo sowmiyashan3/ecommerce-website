@@ -11,3 +11,8 @@ output "image_tag" {
   description = "The git commit currently deployed."
   value       = local.image_tag
 }
+
+output "payment_health_check" {
+  description = "payment-service runs as a Lambda; this calls it through the load balancer."
+  value       = "http://${data.aws_lb.main.dns_name}/api/payments/health"
+}

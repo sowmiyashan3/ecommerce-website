@@ -1,0 +1,2 @@
+org.springframework.boot.env.EnvironmentPostProcessor=\
+com.mart_clone.payment_service.config.AwsSecretsEnvironmentPostProcessor

@@ -2,11 +2,14 @@
 #
 #   push to main (backend/ or infra/backend/services/ changed)
 #     1. test     mvn verify (same as backend-ci.yml)
-#     2. build    one Docker image per service, pushed to ECR as
+#     2. build    one Docker image per ECS service, pushed to ECR as
 #                 ecommerce-backend:<service>-<short git sha>
+#                 + payment-service's Lambda zip, uploaded to S3 as
+#                 payment-service/<short git sha>.zip
 #     3. deploy   save the sha in SSM (/ecommerce/backend/image-tag), then
 #                 terraform apply infra/backend/services, which rolls the
-#                 ECS services onto the new images and waits until healthy.
+#                 ECS services onto the new images and waits until healthy, and
+#                 publishes a new payment Lambda version (SnapStart).
 #
 # Manual run: Actions tab > "Backend deploy" > Run workflow.
 name: Backend deploy
@@ -114,9 +117,57 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
 
+  build-payment:
+    name: Build payment-service (Lambda)
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Short commit id
+        id: tag
+        run: echo "tag=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to AWS
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Where to upload
+        id: s3
+        run: |
+          account=$(aws sts get-caller-identity --query Account --output text)
+          echo "uri=s3://ecommerce-lambda-artifacts-${account}/payment-service/${{ steps.tag.outputs.tag }}.zip" >> "$GITHUB_OUTPUT"
+
+      - name: Already uploaded?
+        id: exists
+        run: |
+          if aws s3 ls "${{ steps.s3.outputs.uri }}" >/dev/null 2>&1; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "Zip already in S3, skipping build."
+          fi
+
+      - uses: actions/setup-java@v5
+        if: steps.exists.outputs.found != 'true'
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+
+      # Tests already ran in the test job. Produces target/payment-lambda.zip.
+      - name: Build the Lambda zip
+        if: steps.exists.outputs.found != 'true'
+        working-directory: backend
+        run: mvn -B -q -pl payment-service -am package -DskipTests
+
+      - name: Upload to S3
+        if: steps.exists.outputs.found != 'true'
+        run: aws s3 cp backend/payment-service/target/payment-lambda.zip "${{ steps.s3.outputs.uri }}"
+
   deploy:
-    name: Deploy to ECS
-    needs: build
+    name: Deploy to ECS + Lambda
+    needs: [build, build-payment]
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -155,6 +206,7 @@ jobs:
         run: terraform plan -input=false -out=tfplan
 
       # Waits until the new tasks pass their health checks (can take ~3-5 min).
+      # A new payment Lambda version takes ~2 min more (SnapStart snapshot).
       - name: terraform apply
         run: terraform apply -input=false tfplan
 

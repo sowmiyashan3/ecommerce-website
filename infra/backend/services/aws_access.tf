@@ -5,6 +5,7 @@
 #   order-service   publishes "order placed" to SNS, writes status history
 #                   to DynamoDB OrderStatus
 #   product-service reads the stock-updates SQS queue and lowers stock
+#   chat-service    calls Claude on Amazon Bedrock (step 6)
 #
 # The topic and queue come from infra/backend/events, the table from
 # infra/backend/data. Apply those first.
@@ -33,6 +34,10 @@ locals {
     product-service = {
       AWS_ENABLED             = "true"
       STOCK_UPDATES_QUEUE_URL = data.aws_sqs_queue.stock_updates.url
+    }
+    chat-service = {
+      BEDROCK_MODEL_ID = var.bedrock_model_id
+      BEDROCK_EFFORT   = var.bedrock_effort
     }
   }
 }
@@ -69,4 +74,27 @@ resource "aws_iam_role_policy" "product_service_aws" {
   name   = "aws-access"
   role   = aws_iam_role.task["product-service"].id
   policy = data.aws_iam_policy_document.product_service.json
+}
+
+# chat-service: call ONE model through its cross-region inference profile.
+#
+# "us.anthropic.claude-..." is an inference profile: Bedrock may run the request
+# in any of several US regions, whichever has capacity. So the permission needs
+# both the profile (in our region) and the model itself in every region the
+# profile can route to (hence the * for region).
+data "aws_iam_policy_document" "chat_service" {
+  statement {
+    sid     = "InvokeClaude"
+    actions = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
+    resources = [
+      "arn:aws:bedrock:${var.region}:${data.aws_caller_identity.current.account_id}:inference-profile/${var.bedrock_model_id}",
+      "arn:aws:bedrock:*::foundation-model/${replace(var.bedrock_model_id, "/^(us|eu|apac|global)\\./", "")}*",
+    ]
+  }
+}
+
+resource "aws_iam_role_policy" "chat_service_aws" {
+  name   = "aws-access"
+  role   = aws_iam_role.task["chat-service"].id
+  policy = data.aws_iam_policy_document.chat_service.json
 }

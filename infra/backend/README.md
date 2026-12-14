@@ -11,8 +11,8 @@ own Terraform state file, so you can apply and destroy them one at a time.
 | 4 | `services` | auth + product on ECS with `/api/<svc>/*` load balancer rules, and the build + deploy workflow | done |
 | 4b | `services` | add user / cart / order | done |
 | 5 | `events` | order events: SNS topic, SQS queues, confirmation-email Lambda; order + product switched to AWS | done |
-| 5b | `services` + code | payment-service as a Lambda with SnapStart behind the load balancer | **this step** |
-| 6 | chat | chat-service with Bedrock | next |
+| 5b | `services` + code | payment-service as a Lambda with SnapStart behind the load balancer | done |
+| 6 | `services` | chat-service on ECS, calling Claude on Amazon Bedrock | **this step** |
 | 7 | frontend move | React on S3 + CloudFront, `/api/*` routed to the load balancer, then remove the EC2 | |
 
 Everything we run lives in **private** subnets. The only things with public IPs
@@ -886,6 +886,111 @@ aws logs tail /aws/lambda/ecommerce-payment --since 15m
 
 Nothing to change: Lambda and S3 are PowerUserAccess, the role is `ecommerce-payment-lambda`,
 and attaching AWS's managed `AWSLambdaVPCAccessExecutionRole` to an `ecommerce-*` role is allowed.
+
+---
+
+## Step 6: the chatbot (chat-service + Amazon Bedrock)
+
+### The picture
+
+```
+ Browser ─▶ ALB /api/chat/* ─▶ chat-service (ECS, private subnet)
+                                 ├─ product-service.ecommerce.local  (search the real catalogue)
+                                 ├─ order-service.ecommerce.local    (the user's own orders)
+                                 └─ NAT ─▶ Amazon Bedrock: Claude (us.anthropic.claude-opus-5-5)
+                                            InvokeModel, with tools searchProducts / getOrderStatus
+```
+
+Same pattern as step 4b: one more entry in `services.tf`, one more name in the workflow's
+build list. What's new is AWS permission to call Bedrock.
+
+### What changes
+
+| File | Change |
+|------|--------|
+| `infra/backend/services/services.tf` | `chat-service` (8087, `/api/chat`, database `thangamart_chat`) |
+| `infra/backend/services/aws_access.tf` | chat-service gets `BEDROCK_MODEL_ID` and `BEDROCK_EFFORT`, and permission for `bedrock:InvokeModel` on exactly that model |
+| `infra/backend/services/variables.tf` | `bedrock_model_id` (default `us.anthropic.claude-opus-5-5`), `bedrock_effort` (default `low`: quick, cheap chat answers) |
+| `.github/workflows/backend-deploy.yml` | `chat-service` in the build list |
+
+**Why the permission names two things:** `us.anthropic.claude-opus-5-5` is a *cross-region
+inference profile*. Bedrock may run each request in any of several US regions, whichever has
+capacity. So the role may use the profile (in us-east-1) **and** the model itself in any region
+(`arn:aws:bedrock:*::foundation-model/anthropic.claude-opus-5-5*`).
+
+**Changing the model:** set `bedrock_model_id` to another Claude inference profile ID from the
+Bedrock console (Model catalog) and push; the permission follows automatically. The code needs a
+model that supports tool use (every current Claude model does).
+
+### Before you push: turn Claude on in your account (once)
+
+The first time an AWS account uses an Anthropic model, Bedrock may ask for a short use-case form,
+and the first call subscribes the account to the model. Do that first call yourself, from your
+laptop (your IAM user has the rights; the service's role deliberately doesn't):
+
+```bash
+aws bedrock-runtime invoke-model --region us-east-1 \
+  --model-id us.anthropic.claude-opus-5-5 \
+  --cli-binary-format raw-in-base64-out \
+  --body '{"anthropic_version":"bedrock-2023-05-31","max_tokens":100,"messages":[{"role":"user","content":"Say hello in five words."}]}' \
+  /dev/stdout
+```
+
+- A JSON reply with `"content":[{"type":"text","text":"..."}]` = ready.
+- *"Model use case details have not been submitted"* = open **Amazon Bedrock > Model catalog >
+  Claude Opus 5.5** in the console (region N. Virginia), submit the form, wait a few minutes,
+  try again.
+- *"AccessDeniedException ... aws-marketplace"* = your IAM user lacks Marketplace rights; an
+  admin user can make this first call instead.
+
+### What it costs
+
+| Thing | Price | Per day |
+|-------|-------|---------|
+| 1 more Fargate task | ~$0.025/hour | ~$0.60 |
+| Bedrock (Claude) | per token; see [Bedrock pricing](https://aws.amazon.com/bedrock/pricing/) | a chat message costs about a cent; ~$0 when nobody chats |
+
+Running total about **$6.15 a day** (plus whatever chatting you do).
+
+### Run it
+
+```bash
+cd ~/Documents/Projects/ecommerce-website
+unzip -o ~/Downloads/step-6.zip
+cd infra/backend/services && terraform plan     # expect: 9 to add (chat-service's 8 + its Bedrock policy)
+cd ../../..
+git add infra/backend .github/workflows
+git commit -m "Chat service on ECS with Amazon Bedrock"
+git push
+```
+
+### Check it worked
+
+```bash
+cd ~/Documents/Projects/ecommerce-website/infra/backend/services
+API=$(terraform output -raw api_url)
+curl -s "$API/api/chat/health"; echo
+
+# as a guest
+curl -s -X POST "$API/api/chat/message" -H 'Content-Type: application/json' \
+  -d '{"message":"Do you have yoga mats? What do they cost?"}'; echo
+
+# logged in (TOKEN from step 4b): it can look up YOUR orders
+curl -s -X POST "$API/api/chat/message" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"message":"What is the status of my last order?"}'; echo
+```
+
+The answers should name real products and prices from your catalogue. If the reply is an
+apology, the log says why (`AccessDeniedException` = the model step above, `ValidationException`
+= the model ID):
+
+```bash
+aws logs tail /ecs/ecommerce/chat-service --since 15m | grep -i -E "bedrock|error"
+```
+
+### GitHub role permissions
+
+Nothing to change: the role only creates the IAM policy; it never calls Bedrock itself.
 
 ---
 

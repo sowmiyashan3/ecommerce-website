@@ -92,6 +92,7 @@ jobs:
           - product-service
           - cart-service
           - order-service
+          - chat-service
     steps:
       - uses: actions/checkout@v5
 

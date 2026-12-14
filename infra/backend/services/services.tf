@@ -53,6 +53,14 @@ locals {
       cpu      = 512
       memory   = 1024
     }
+    chat-service = {
+      port     = 8087
+      path     = "/api/chat"
+      database = "thangamart_chat"
+      priority = 70
+      cpu      = 512
+      memory   = 1024
+    }
   }
 
   # The image every service runs: <repo>:<service>-<git sha>. The sha comes

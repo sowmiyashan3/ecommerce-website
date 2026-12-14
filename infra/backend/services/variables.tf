@@ -39,3 +39,15 @@ variable "admin_emails" {
   type        = string
   default     = ""
 }
+
+variable "bedrock_model_id" {
+  description = "The Claude model chat-service calls on Amazon Bedrock (an inference profile ID: us. = runs in US regions only). Must support tool use."
+  type        = string
+  default     = "us.anthropic.claude-opus-5-5"
+}
+
+variable "bedrock_effort" {
+  description = "Optional: low / medium / high. Lower = faster, cheaper chatbot answers. Empty = the model's default."
+  type        = string
+  default     = "low"
+}

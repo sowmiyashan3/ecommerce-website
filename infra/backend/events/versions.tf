@@ -13,10 +13,10 @@ terraform {
     }
   }
 
-  # Same state bucket as infra/frontend, different file inside it:
+  # Same state bucket as the other backend layers, its own file inside it:
   #   terraform init -backend-config="bucket=ecommerce-tfstate-<account id>"
   backend "s3" {
-    key          = "events/terraform.tfstate"
+    key          = "backend/events/terraform.tfstate"
     region       = "us-east-1"
     use_lockfile = true
     encrypt      = true
@@ -30,7 +30,7 @@ provider "aws" {
     tags = {
       Project   = var.project
       ManagedBy = "terraform"
-      Stack     = "events"
+      Stack     = "backend-events"
     }
   }
 }

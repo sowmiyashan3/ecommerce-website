@@ -22,6 +22,7 @@ on:
           - network
           - data
           - platform
+          - events
           - services
       action:
         description: "What to do"
@@ -47,6 +48,10 @@ concurrency:
 
 env:
   AWS_REGION: ${{ vars.AWS_REGION || secrets.AWS_REGION || 'us-east-1' }}
+  # Only the events layer uses these (layers ignore variables they don't declare).
+  # Secrets, so your email address never shows in the public logs.
+  TF_VAR_sender_email: ${{ secrets.SES_SENDER_EMAIL }}
+  TF_VAR_admin_alert_email: ${{ secrets.ADMIN_ALERT_EMAIL }}
 
 jobs:
   terraform:

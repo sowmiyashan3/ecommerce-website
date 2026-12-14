@@ -9,8 +9,9 @@ own Terraform state file, so you can apply and destroy them one at a time.
 | 2 | `data` | RDS MySQL (password in Secrets Manager), DynamoDB `OrderStatus` | done |
 | 3 | `platform` | ECR repo, ECS Fargate cluster, load balancer, JWT + internal API key secrets, Cloud Map | done |
 | 4 | `services` | auth + product on ECS with `/api/<svc>/*` load balancer rules, and the build + deploy workflow | done |
-| 4b | `services` | add user / cart / order | **this step** |
-| 5 | events + payment | the existing `infra/events`, payment as a Lambda with SnapStart | |
+| 4b | `services` | add user / cart / order | done |
+| 5 | `events` | order events: SNS topic, SQS queues, confirmation-email Lambda; order + product switched to AWS | **this step** |
+| 5b | payment | payment as a Lambda with SnapStart | next |
 | 6 | chat | chat-service with Bedrock | |
 | 7 | frontend move | React on S3 + CloudFront, `/api/*` routed to the load balancer, then remove the EC2 | |
 
@@ -629,6 +630,131 @@ A `401` means the token didn't come through; a `500` means look at that service'
 
 ---
 
+## Step 5: order events (`infra/backend/events`)
+
+The `infra/events` folder you already had, moved in with the other layers and switched on.
+
+### The picture
+
+```
+ order-service ──sns:Publish──▶ SNS ecommerce-order-placed
+      │                              │ (copies each message to every subscriber)
+      │                 ┌────────────┴────────────────┐
+      │                 ▼                             ▼
+      │    SQS ecommerce-order-emails      SQS ecommerce-stock-updates
+      │                 │                             │
+      │                 ▼                             ▼
+      │    Lambda ecommerce-order-email    product-service (ECS) lowers stock
+      │      └─ SES ─▶ customer's inbox
+      │
+      └──dynamodb:PutItem──▶ OrderStatus  (PLACED, PAID, ... history per order)
+```
+
+Each queue has a dead-letter queue (`-dlq`): a message that fails 5 times moves there
+instead of blocking everything behind it.
+
+### What changes
+
+| Where | Change |
+|-------|--------|
+| `infra/backend/events/` | **Moved from `infra/events/`**, state file `backend/events/terraform.tfstate`. It was never applied, so nothing in AWS moves. `backend_access.tf` is gone (see below). |
+| `infra/backend/services/aws_access.tf` | **New.** order-service gets `AWS_ENABLED=true`, the topic ARN, the table name, and permission for exactly `sns:Publish` on that topic + `dynamodb:PutItem` on that table. product-service gets `AWS_ENABLED=true`, the queue URL, and permission to read that queue. Other services stay `false`. |
+| `.github/workflows/backend-infra.yml` | `events` in the layer list; reads your sender email from the `SES_SENDER_EMAIL` secret. |
+
+**Why `backend_access.tf` went:** it created a standalone IAM *managed policy*, which the GitHub
+role isn't allowed to do (`iam:CreatePolicy` isn't in its limited IAM rights). The same
+permissions now live as *inline* policies on the task roles, which it may manage. Smaller
+blast radius too: each service gets only its own part.
+
+**SES (the email sender):** `sender_email` must be an address you can open. AWS emails it a
+verification link on apply; nothing is sent until you click it. New accounts are in the SES
+*sandbox*: emails only go TO verified addresses too, so register your test user with that
+same address (or verify a second one in SES > Identities).
+
+### What it costs
+
+SNS, SQS and Lambda stay inside their free tiers at this scale; SES is $0.10 per 1,000
+emails. product-service polls its queue constantly (~130,000 requests/month, free tier is 1M).
+About **$0 a day**. Running total stays about **$5.55 a day**.
+
+### Run it: two pushes, in this order
+
+The services layer looks up the topic and queue, so they must exist before it deploys.
+
+**1. GitHub secret.** Repo **Settings > Secrets and variables > Actions > New repository
+secret**: `SES_SENDER_EMAIL` = the address emails come from (one you can open).
+Optional: `ADMIN_ALERT_EMAIL` = gets a raw copy of every order event.
+
+**2. Push the events layer and apply it:**
+
+```bash
+cd ~/Documents/Projects/ecommerce-website
+unzip -o ~/Downloads/step-5.zip
+git rm -r -q infra/events                       # the old copy; it now lives in infra/backend/events
+cd infra/backend/events
+terraform init -backend-config="bucket=ecommerce-tfstate-$(aws sts get-caller-identity --query Account --output text)"
+terraform plan -var="sender_email=you@example.com"   # expect: Plan: 15 to add (16 with the admin alert)
+cd ../../..
+git add infra/events infra/backend/events infra/backend/README.md .github/workflows/backend-infra.yml
+git commit -m "Backend events: SNS, SQS, order email Lambda"
+git push
+```
+
+That push changes no services, so nothing deploys. Now Actions > **Backend infrastructure** >
+layer `events`, action `apply`. Then **click the link in the AWS verification email**.
+
+**3. Push the services change.** This one deploys (order and product restart with AWS on):
+
+```bash
+git add infra/backend/services
+git commit -m "Order and product services use SNS, SQS and DynamoDB"
+git push
+```
+
+### Check it worked
+
+Place a real order as the test user (whose email is verified), then:
+
+```bash
+# 1. order-service published it (look for "Published order")
+aws logs tail /ecs/ecommerce/order-service --since 10m | grep -i -E "publish|sns"
+
+# 2. The confirmation email arrived. If not, the Lambda log says why:
+aws logs tail /aws/lambda/ecommerce-order-email --since 10m
+
+# 3. Stock went down: product-service logged it
+aws logs tail /ecs/ecommerce/product-service --since 10m | grep -i stock
+
+# 4. Status history in DynamoDB
+aws dynamodb scan --table-name OrderStatus --max-items 5 \
+  --query 'Items[].[orderId.S,eventTime.S,status.S]' --output table
+
+# 5. Nothing stuck in the dead-letter queues (both should say 0)
+for q in ecommerce-order-emails-dlq ecommerce-stock-updates-dlq; do
+  echo -n "$q: "; aws sqs get-queue-attributes --attribute-names ApproximateNumberOfMessages \
+    --queue-url "$(aws sqs get-queue-url --queue-name $q --query QueueUrl --output text)" \
+    --query Attributes.ApproximateNumberOfMessages --output text
+done
+```
+
+No frontend yet? Place the order with curl (log in first as in step 4b so `$TOKEN` is set):
+
+```bash
+curl -s -X POST "$API/api/orders/create" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"items":[{"productId":1,"quantity":1}],
+       "shippingAddress":{"fullName":"Test User","addressLine1":"1 Main St","city":"Chicago","zipCode":"60601","country":"US"}}'; echo
+```
+
+Or test only the event plumbing with the `aws sns publish` example in
+[events/README.md](events/README.md).
+
+### GitHub role permissions
+
+Nothing to change, now that the managed policy is gone: SNS, SQS, SES, Lambda and
+DynamoDB are all PowerUserAccess, and the Lambda's role is `ecommerce-order-email-lambda`.
+
+---
+
 ## Teardown (after your 2-3 days)
 
 Destroy layers in **reverse order**, network last. A layer can't be removed while
@@ -636,7 +762,7 @@ something from a later layer still sits in it (e.g. AWS refuses to delete a subn
 still has a load balancer or a database in it).
 
 ```
-frontend move -> chat -> events/payment -> services -> platform -> data -> network
+frontend move -> chat -> payment -> services -> events -> platform -> data -> network
 ```
 
 For each layer, either Actions > Backend infrastructure > layer, action `destroy`, confirm
@@ -647,7 +773,7 @@ cd infra/backend/<layer>
 terraform destroy
 ```
 
-Right now that means `services`, then `platform`, then `data`, then `network`. Destroying `platform` also
+Right now that means `services`, then `events`, then `platform`, then `data`, then `network`. Destroying `platform` also
 deletes the ECR repo with its images and the two secrets immediately (no 7-day waiting period). Destroying
 `data` takes about 5 minutes and deletes the database **with all its data** (no final
 snapshot) and its secret. Afterwards,
@@ -661,7 +787,11 @@ aws dynamodb list-tables --query 'TableNames'
 aws elbv2 describe-load-balancers --query 'LoadBalancers[].LoadBalancerName'
 aws ecr describe-repositories --query 'repositories[].repositoryName'
 aws ecs list-services --cluster ecommerce 2>/dev/null
+aws sns list-topics --query 'Topics[].TopicArn' | grep ecommerce
+aws sqs list-queues --queue-name-prefix ecommerce
 ```
+
+Destroying `events` also removes the SES sender identity; nothing is left to pay for.
 
 Then delete the one thing Terraform doesn't own, the image-tag parameter (free, but tidy):
 

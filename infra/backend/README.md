@@ -10,9 +10,9 @@ own Terraform state file, so you can apply and destroy them one at a time.
 | 3 | `platform` | ECR repo, ECS Fargate cluster, load balancer, JWT + internal API key secrets, Cloud Map | done |
 | 4 | `services` | auth + product on ECS with `/api/<svc>/*` load balancer rules, and the build + deploy workflow | done |
 | 4b | `services` | add user / cart / order | done |
-| 5 | `events` | order events: SNS topic, SQS queues, confirmation-email Lambda; order + product switched to AWS | **this step** |
-| 5b | payment | payment as a Lambda with SnapStart | next |
-| 6 | chat | chat-service with Bedrock | |
+| 5 | `events` | order events: SNS topic, SQS queues, confirmation-email Lambda; order + product switched to AWS | done |
+| 5b | `services` + code | payment-service as a Lambda with SnapStart behind the load balancer | **this step** |
+| 6 | chat | chat-service with Bedrock | next |
 | 7 | frontend move | React on S3 + CloudFront, `/api/*` routed to the load balancer, then remove the EC2 | |
 
 Everything we run lives in **private** subnets. The only things with public IPs
@@ -755,6 +755,119 @@ DynamoDB are all PowerUserAccess, and the Lambda's role is `ecommerce-order-emai
 
 ---
 
+## Step 5b: payment-service as a Lambda with SnapStart
+
+### The picture
+
+```
+ Browser ─▶ ALB ─┬─ /api/orders/*    ─▶ order-service (ECS task, runs 24/7)
+                 └─ /api/payments/*  ─▶ target group (type: lambda)
+                                          └─▶ Lambda ecommerce-payment, alias "live"
+                                                 ├─ app subnets, same firewall as the tasks
+                                                 ├─ MySQL thangamart_payment
+                                                 └─ order-service.ecommerce.local (mark order PAID)
+```
+
+**Why a Lambda?** Payments are called once per order. An ECS task would run (and bill) all day
+to wait for that. A Lambda costs nothing while idle and scales by itself.
+
+**Why SnapStart?** A "cold" Lambda has to start Spring Boot first: ~10 seconds, too slow for a
+checkout. With SnapStart, Lambda starts Spring *once* when a new version is published, takes
+a snapshot of the memory, and every cold start resumes from that snapshot (~1 second).
+Snapshots belong to *published versions*, so the load balancer calls the alias `live`,
+which Terraform moves to the newest version on every deploy. SnapStart costs nothing extra
+for Java.
+
+### Code changes (`backend/payment-service`)
+
+The same Spring Boot app runs in both places. Locally and in docker compose nothing changes.
+
+| File | What |
+|------|------|
+| `lambda/StreamLambdaHandler.java` | **New.** Lambda entry point. Hands each load balancer event to Spring as a normal HTTP request ([aws-serverless-java-container](https://github.com/aws/serverless-java-container)), and strips `/api/payments` like `context-path` does under Tomcat. |
+| `config/AwsSecretsEnvironmentPostProcessor.java` + `META-INF/spring.factories` | **New.** ECS injects secrets as env variables; Lambda can't. When `JWT_SECRET_ARN` etc. are set (only on the Lambda), this reads them from Secrets Manager at start-up and provides `JWT_SECRET`, `INTERNAL_API_KEY`, `DB_USERNAME`, `DB_PASSWORD`. |
+| `pom.xml` | + `aws-serverless-java-container-springboot3`, + AWS SDK `secretsmanager`, + an assembly step that builds `target/payment-lambda.zip` (classes at the root, jars in `lib/`, no Tomcat). `app.jar` is still built as before. |
+| `src/assembly/lambda-zip.xml` | **New.** That zip's layout. |
+
+Tested here: the package builds, the existing tests pass, and the Lambda handler answers an
+ALB-style event (`/api/payments/health` → 200, `/api/payments/order/1` without a token → 401).
+
+### Infrastructure changes
+
+| File | What |
+|------|------|
+| `infra/backend/platform/artifacts.tf` | **New.** S3 bucket `ecommerce-lambda-artifacts-<account>`. The zip is ~70 MB and Lambda only takes 50 MB directly, so it goes through S3. Old zips expire after 14 days. |
+| `infra/backend/services/payment.tf` | **New.** Log group, role `ecommerce-payment-lambda` (VPC access + read the 3 secrets), the function (Java 21, 2 GB, 30 s, SnapStart), alias `live`, a *lambda* target group, permission for the ALB to invoke it, and the `/api/payments/*` rule. 10 resources. |
+| `.github/workflows/backend-deploy.yml` | New `build-payment` job (in parallel with the Docker builds): `mvn package` ─▶ upload `payment-service/<sha>.zip`. The deploy job then publishes a new version. |
+
+### What it costs
+
+Lambda: $0.20 per million requests + $0.0000167 per GB-second. A test checkout costs a
+fraction of a cent; idle costs **$0**. The bucket holds a few 70 MB zips: ~$0.
+
+### Run it: two pushes
+
+The bucket must exist before the deploy workflow uploads to it.
+
+```bash
+cd ~/Documents/Projects/ecommerce-website
+unzip -o ~/Downloads/step-5b.zip
+
+# 1. the bucket
+cd infra/backend/platform && terraform plan      # expect: Plan: 2 to add
+cd ../../..
+git add infra/backend/platform infra/backend/README.md
+git commit -m "Platform: S3 bucket for Lambda packages"
+git push
+```
+
+Actions > **Backend infrastructure** > layer `platform`, action `apply`.
+
+```bash
+# 2. the code + Lambda (this push deploys)
+git add backend/payment-service infra/backend/services .github/workflows/backend-deploy.yml
+git commit -m "payment-service as a Lambda with SnapStart"
+git push
+```
+
+Backend deploy: ~12 minutes. Publishing the first version takes a couple of minutes longer
+than an ECS deploy, because Lambda starts Spring and takes the snapshot right then.
+
+### Check it worked
+
+```bash
+cd ~/Documents/Projects/ecommerce-website/infra/backend/services
+API=$(terraform output -raw api_url)
+curl -s "$API/api/payments/health"; echo          # {"message":"Payment service is running"}
+
+aws lambda get-alias --function-name ecommerce-payment --name live --query FunctionVersion
+aws lambda get-function-configuration --function-name ecommerce-payment:live \
+  --query '[SnapStart.OptimizationStatus,State]'   # ["On","Active"]
+```
+
+Pay for the order from step 5 (log in first so `$TOKEN` is set; a card number ending in
+`0000` simulates a decline):
+
+```bash
+curl -s -X POST "$API/api/payments/process" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"orderId":1,"paymentMethod":"CREDIT_CARD","cardNumber":"4111 1111 1111 1111"}'; echo
+curl -s "$API/api/orders/1" -H "Authorization: Bearer $TOKEN"; echo     # status should now be PAID
+```
+
+The Lambda's log shows
+`RESTORE_START` / `RESTORE_REPORT` lines: that's SnapStart resuming from the snapshot:
+
+```bash
+aws logs tail /aws/lambda/ecommerce-payment --since 15m
+```
+
+### GitHub role permissions
+
+Nothing to change: Lambda and S3 are PowerUserAccess, the role is `ecommerce-payment-lambda`,
+and attaching AWS's managed `AWSLambdaVPCAccessExecutionRole` to an `ecommerce-*` role is allowed.
+
+---
+
 ## Teardown (after your 2-3 days)
 
 Destroy layers in **reverse order**, network last. A layer can't be removed while
@@ -792,6 +905,11 @@ aws sqs list-queues --queue-name-prefix ecommerce
 ```
 
 Destroying `events` also removes the SES sender identity; nothing is left to pay for.
+
+**Lambda in a VPC:** after `services` is destroyed, AWS needs up to ~20 minutes to release the
+payment Lambda's network interfaces. If destroying `platform` fails with *"DependencyViolation"*
+on the `ecommerce-ecs-tasks` security group (or `network` on a subnet), wait 20 minutes and
+run it again.
 
 Then delete the one thing Terraform doesn't own, the image-tag parameter (free, but tidy):
 

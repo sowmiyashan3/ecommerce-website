@@ -15,3 +15,8 @@ output "ecs_cluster" {
 output "service_discovery_namespace" {
   value = aws_service_discovery_private_dns_namespace.main.name
 }
+
+output "lambda_artifacts_bucket" {
+  description = "Where the deploy workflow uploads Lambda zips."
+  value       = aws_s3_bucket.lambda_artifacts.bucket
+}

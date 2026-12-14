@@ -34,8 +34,7 @@ resource "aws_iam_role" "task" {
 }
 
 # ECS Exec: lets you open a shell inside a running task for debugging
-# (aws ecs execute-command ...). The only permission auth and product need
-# for now; later services get more (DynamoDB, SNS, Bedrock).
+# (aws ecs execute-command ...). Services that use AWS get more in aws_access.tf.
 data "aws_iam_policy_document" "ecs_exec" {
   statement {
     actions = [
@@ -84,9 +83,9 @@ resource "aws_ecs_task_definition" "service" {
       CORS_ALLOWED_ORIGINS = var.cors_allowed_origins
       COOKIE_SECURE        = tostring(var.cookie_secure)
       ADMIN_EMAILS         = var.admin_emails
-      AWS_ENABLED          = "false" # turned on when the events layer exists
+      AWS_ENABLED          = "false" # order + product switch it on in aws_access.tf
       AWS_REGION           = var.region
-      }) : { name = k, value = v }
+      }, lookup(local.aws_env, each.key, {})) : { name = k, value = v }
     ]
 
     # Secrets: ECS reads them from Secrets Manager at start-up and passes them

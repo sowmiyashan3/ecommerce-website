@@ -1,3 +1,9 @@
+locals {
+  # The one place the chatbot's model is chosen. To switch models, set the GitHub
+  # repository variable BEDROCK_MODEL_ID (no code change), or change this default.
+  bedrock_model_id = coalesce(var.bedrock_model_id, "us.anthropic.claude-sonnet-4-6")
+}
+
 # ---------------------------------------------------------------------------
 # AWS access for the services that use it (step 5). Everything else keeps
 # AWS_ENABLED=false.
@@ -36,7 +42,7 @@ locals {
       STOCK_UPDATES_QUEUE_URL = data.aws_sqs_queue.stock_updates.url
     }
     chat-service = {
-      BEDROCK_MODEL_ID = var.bedrock_model_id
+      BEDROCK_MODEL_ID = local.bedrock_model_id
       BEDROCK_EFFORT   = var.bedrock_effort
     }
   }
@@ -87,8 +93,8 @@ data "aws_iam_policy_document" "chat_service" {
     sid     = "InvokeClaude"
     actions = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
     resources = [
-      "arn:aws:bedrock:${var.region}:${data.aws_caller_identity.current.account_id}:inference-profile/${var.bedrock_model_id}",
-      "arn:aws:bedrock:*::foundation-model/${replace(var.bedrock_model_id, "/^(us|eu|apac|global)\\./", "")}*",
+      "arn:aws:bedrock:${var.region}:${data.aws_caller_identity.current.account_id}:inference-profile/${local.bedrock_model_id}",
+      "arn:aws:bedrock:*::foundation-model/${replace(local.bedrock_model_id, "/^(us|eu|apac|global)\\./", "")}*",
     ]
   }
 }

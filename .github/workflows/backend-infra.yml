@@ -24,6 +24,7 @@ on:
           - platform
           - events
           - services
+          - frontend
       action:
         description: "What to do"
         type: choice
@@ -48,6 +49,9 @@ concurrency:
 
 env:
   AWS_REGION: ${{ vars.AWS_REGION || secrets.AWS_REGION || 'us-east-1' }}
+  # Chatbot model (GitHub repo variable). Unset = the default in
+  # infra/backend/services/aws_access.tf.
+  TF_VAR_bedrock_model_id: ${{ vars.BEDROCK_MODEL_ID }}
   # Only the events layer uses these (layers ignore variables they don't declare).
   # Secrets, so your email address never shows in the public logs.
   TF_VAR_sender_email: ${{ secrets.SES_SENDER_EMAIL }}

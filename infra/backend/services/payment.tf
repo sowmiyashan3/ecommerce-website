@@ -117,7 +117,7 @@ resource "aws_lambda_function" "payment" {
   environment {
     variables = merge(local.service_urls, {
       DB_URL               = "jdbc:mysql://${data.aws_db_instance.mysql.address}:${data.aws_db_instance.mysql.port}/thangamart_payment?createDatabaseIfNotExist=true"
-      CORS_ALLOWED_ORIGINS = var.cors_allowed_origins
+      CORS_ALLOWED_ORIGINS = local.cors_allowed_origins
       AWS_ENABLED          = "false" # nothing reads PaymentCompleted events yet; they're logged
       # Each Lambda instance handles one request at a time, so 2 connections is
       # enough, and many instances mustn't exhaust the small database.

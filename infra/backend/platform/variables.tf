@@ -15,3 +15,9 @@ variable "secrets_version" {
   type        = number
   default     = 1
 }
+
+variable "alb_open_to_internet" {
+  description = "false = only CloudFront can reach the load balancer (step 7). true = anyone (handy for testing the API directly)."
+  type        = bool
+  default     = false
+}

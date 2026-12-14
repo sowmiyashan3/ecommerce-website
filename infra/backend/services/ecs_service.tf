@@ -80,8 +80,8 @@ resource "aws_ecs_task_definition" "service" {
     environment = [for k, v in merge(local.service_urls, {
       SERVER_PORT          = tostring(each.value.port)
       DB_URL               = "jdbc:mysql://${data.aws_db_instance.mysql.address}:${data.aws_db_instance.mysql.port}/${each.value.database}?createDatabaseIfNotExist=true"
-      CORS_ALLOWED_ORIGINS = var.cors_allowed_origins
-      COOKIE_SECURE        = tostring(var.cookie_secure)
+      CORS_ALLOWED_ORIGINS = local.cors_allowed_origins
+      COOKIE_SECURE        = tostring(local.cookie_secure)
       ADMIN_EMAILS         = var.admin_emails
       AWS_ENABLED          = "false" # order + product switch it on in aws_access.tf
       AWS_REGION           = var.region

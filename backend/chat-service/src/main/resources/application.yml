@@ -29,13 +29,14 @@ app:
   aws:
     region: ${AWS_REGION:us-east-1}
   bedrock:
-    # Copy the model ID (or inference profile ID) of a Claude model that is enabled in your
-    # AWS account's Bedrock console, e.g. us.anthropic.claude-opus-5-5. The model must support tool use.
+    # The model ID (or inference profile ID) of any Bedrock model with tool use that your account
+    # may use, e.g. us.anthropic.claude-sonnet-5-5 or us.amazon.nova-2-lite-v1:0. We call it through
+    # the Converse API, which is the same for every model, so switching is only this setting.
     model-id: ${BEDROCK_MODEL_ID:}
     max-tokens: ${BEDROCK_MAX_TOKENS:4096}
     # Optional. Leave empty for current Claude models (they reject temperature).
     temperature: ${BEDROCK_TEMPERATURE:}
-    # Optional: low / medium / high, for models that support effort. Lower = faster and cheaper.
+    # Optional: low / medium / high. Claude models only (ignored for others). Lower = faster and cheaper.
     effort: ${BEDROCK_EFFORT:}
   security:
     public-paths: /message,/conversation   # guests may chat; a token is used when present

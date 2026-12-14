@@ -8,9 +8,24 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import software.amazon.awssdk.core.SdkBytes;
+import software.amazon.awssdk.core.document.Document;
 import software.amazon.awssdk.services.bedrockruntime.BedrockRuntimeClient;
-import software.amazon.awssdk.services.bedrockruntime.model.InvokeModelRequest;
+import software.amazon.awssdk.services.bedrockruntime.model.ContentBlock;
+import software.amazon.awssdk.services.bedrockruntime.model.ConversationRole;
+import software.amazon.awssdk.services.bedrockruntime.model.ConverseRequest;
+import software.amazon.awssdk.services.bedrockruntime.model.ConverseResponse;
+import software.amazon.awssdk.services.bedrockruntime.model.InferenceConfiguration;
+import software.amazon.awssdk.services.bedrockruntime.model.Message;
+import software.amazon.awssdk.services.bedrockruntime.model.StopReason;
+import software.amazon.awssdk.services.bedrockruntime.model.SystemContentBlock;
+import software.amazon.awssdk.services.bedrockruntime.model.Tool;
+import software.amazon.awssdk.services.bedrockruntime.model.ToolConfiguration;
+import software.amazon.awssdk.services.bedrockruntime.model.ToolInputSchema;
+import software.amazon.awssdk.services.bedrockruntime.model.ToolResultBlock;
+import software.amazon.awssdk.services.bedrockruntime.model.ToolResultContentBlock;
+import software.amazon.awssdk.services.bedrockruntime.model.ToolResultStatus;
+import software.amazon.awssdk.services.bedrockruntime.model.ToolSpecification;
+import software.amazon.awssdk.services.bedrockruntime.model.ToolUseBlock;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -21,7 +36,8 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Talks to Claude on Amazon Bedrock. Two things make the answers use the REAL catalogue:
+ * Talks to a model on Amazon Bedrock (Claude, or Amazon Nova, or any model with tool use)
+ * through the Converse API. Two things make the answers use the REAL catalogue:
  *
  *  1. Retrieval: before asking Claude, we search product-service for products matching the
  *     customer's words and list them in the system prompt.
@@ -69,45 +85,46 @@ public class BedrockService {
             List<CatalogProduct> retrieved = catalog.findRelevant(userMessage, 6);
             List<CatalogProduct> seen = new ArrayList<>(retrieved);
             String systemPrompt = buildSystemPrompt(retrieved, userId != null);
-            List<Map<String, Object>> messages = buildMessages(userMessage, conversationHistory);
+            List<Message> messages = buildMessages(userMessage, conversationHistory);
 
             for (int round = 0; round < MAX_TOOL_ROUNDS; round++) {
-                JsonNode response = invoke(systemPrompt, messages);
-                String stopReason = response.path("stop_reason").asText();
-                JsonNode content = response.path("content");
+                ConverseResponse response = converse(systemPrompt, messages);
+                Message answer = response.output().message();
+                StopReason stopReason = response.stopReason();
 
-                if ("refusal".equals(stopReason)) {
+                if (stopReason == StopReason.GUARDRAIL_INTERVENED || stopReason == StopReason.CONTENT_FILTERED
+                        || "refusal".equals(response.stopReasonAsString())) {
                     return new Reply("Sorry, I can't help with that. Is there something in the shop I can help you find?", List.of());
                 }
 
-                if ("tool_use".equals(stopReason)) {
-                    // Claude asked for data. Keep its message EXACTLY as it was (it can include
-                    // thinking blocks that must come back unchanged), then answer every tool call
+                if (stopReason == StopReason.TOOL_USE) {
+                    // The model asked for data. Keep its message EXACTLY as it was (it can include
+                    // reasoning blocks that must come back unchanged), then answer every tool call
                     // in ONE user message.
-                    messages.add(Map.of("role", "assistant", "content", content));
-                    List<Map<String, Object>> results = new ArrayList<>();
-                    for (JsonNode block : content) {
-                        if (!"tool_use".equals(block.path("type").asText())) {
+                    messages.add(answer);
+                    List<ContentBlock> results = new ArrayList<>();
+                    for (ContentBlock block : answer.content()) {
+                        ToolUseBlock call = block.toolUse();
+                        if (call == null) {
                             continue;
                         }
-                        String name = block.path("name").asText();
-                        log.info("Claude called tool {} with {}", name, block.path("input"));
-                        ChatTools.Result result = tools.run(name, block.path("input"), userId);
+                        JsonNode input = Documents.toJson(call.input(), objectMapper);
+                        log.info("Model called tool {} with {}", call.name(), input);
+                        ChatTools.Result result = tools.run(call.name(), input, userId);
                         seen.addAll(result.products());
-                        Map<String, Object> toolResult = new LinkedHashMap<>();
-                        toolResult.put("type", "tool_result");
-                        toolResult.put("tool_use_id", block.path("id").asText());
-                        toolResult.put("content", result.content());
+                        ToolResultBlock.Builder toolResult = ToolResultBlock.builder()
+                            .toolUseId(call.toolUseId())
+                            .content(ToolResultContentBlock.fromText(result.content()));
                         if (result.isError()) {
-                            toolResult.put("is_error", true);
+                            toolResult.status(ToolResultStatus.ERROR);
                         }
-                        results.add(toolResult);
+                        results.add(ContentBlock.fromToolResult(toolResult.build()));
                     }
-                    messages.add(Map.of("role", "user", "content", results));
+                    messages.add(Message.builder().role(ConversationRole.USER).content(results).build());
                     continue;
                 }
 
-                String text = textOf(content);
+                String text = textOf(answer);
                 if (text.isBlank()) {
                     return new Reply("I apologize, but I couldn't generate a response. Please try again.", List.of());
                 }
@@ -122,37 +139,48 @@ public class BedrockService {
         }
     }
 
-    private JsonNode invoke(String systemPrompt, List<Map<String, Object>> messages) throws Exception {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("anthropic_version", "bedrock-2023-05-31");
-        body.put("max_tokens", maxTokens);
-        body.put("system", systemPrompt);
-        body.put("tools", tools.definitions());
-        body.put("messages", messages);
+    /**
+     * One call to Bedrock's Converse API. Converse is the same for every model on Bedrock
+     * (Claude, Amazon Nova, ...), so switching models is only a change of BEDROCK_MODEL_ID.
+     */
+    private ConverseResponse converse(String systemPrompt, List<Message> messages) {
+        InferenceConfiguration.Builder inference = InferenceConfiguration.builder().maxTokens(maxTokens);
         if (!temperature.isBlank()) {
-            body.put("temperature", Double.parseDouble(temperature));
+            inference.temperature(Float.parseFloat(temperature));
         }
-        if (!effort.isBlank()) {
-            body.put("output_config", Map.of("effort", effort));
+        ConverseRequest.Builder request = ConverseRequest.builder()
+            .modelId(modelId)
+            .system(SystemContentBlock.fromText(systemPrompt))
+            .messages(messages)
+            .toolConfig(toolConfig())
+            .inferenceConfig(inference.build());
+        // "effort" is a Claude-only setting, passed straight through to the model.
+        if (!effort.isBlank() && modelId.contains("anthropic.")) {
+            request.additionalModelRequestFields(Document.mapBuilder()
+                .putDocument("output_config", Document.mapBuilder().putString("effort", effort).build())
+                .build());
         }
-
-        String json = objectMapper.writeValueAsString(body);
-        log.debug("Bedrock request: {}", json);
-        String responseBody = bedrockClient.invokeModel(InvokeModelRequest.builder()
-                .modelId(modelId)
-                .body(SdkBytes.fromUtf8String(json))
-                .build())
-            .body().asUtf8String();
-        log.debug("Bedrock response: {}", responseBody);
-        return objectMapper.readTree(responseBody);
+        return bedrockClient.converse(request.build());
     }
 
-    /** The answer can have several blocks (thinking, text, ...). Join the text ones. */
-    private static String textOf(JsonNode content) {
+    private ToolConfiguration toolConfig() {
+        List<Tool> specs = new ArrayList<>();
+        for (Map<String, Object> def : tools.definitions()) {
+            specs.add(Tool.fromToolSpec(ToolSpecification.builder()
+                .name((String) def.get("name"))
+                .description((String) def.get("description"))
+                .inputSchema(ToolInputSchema.fromJson(Documents.fromJson(objectMapper.valueToTree(def.get("input_schema")))))
+                .build()));
+        }
+        return ToolConfiguration.builder().tools(specs).build();
+    }
+
+    /** The answer can have several blocks (reasoning, text, ...). Join the text ones. */
+    private static String textOf(Message message) {
         StringBuilder text = new StringBuilder();
-        for (JsonNode block : content) {
-            if ("text".equals(block.path("type").asText())) {
-                text.append(block.path("text").asText());
+        for (ContentBlock block : message.content()) {
+            if (block.text() != null) {
+                text.append(block.text());
             }
         }
         return text.toString().trim();
@@ -216,19 +244,20 @@ public class BedrockService {
         return cachedCategories;
     }
 
-    /** Claude needs user/assistant turns to alternate, starting with a user turn. */
-    private List<Map<String, Object>> buildMessages(String userMessage, List<Map<String, String>> history) {
-        List<Map<String, Object>> messages = new ArrayList<>();
+    /** The model needs user/assistant turns to alternate, starting with a user turn. */
+    private List<Message> buildMessages(String userMessage, List<Map<String, String>> history) {
+        List<Message> messages = new ArrayList<>();
         String lastRole = null;
         for (Map<String, String> msg : history) {
             String role = msg.get("role");
+            String content = msg.get("content");
             if (messages.isEmpty() && "assistant".equals(role)) {
                 continue;
             }
-            if (role.equals(lastRole)) {
+            if (role.equals(lastRole) || content == null || content.isBlank()) {
                 continue;
             }
-            messages.add(Map.of("role", role, "content", msg.get("content")));
+            messages.add(text("assistant".equals(role) ? ConversationRole.ASSISTANT : ConversationRole.USER, content));
             lastRole = role;
         }
         // ChatService saved the new message before loading history, so it is usually the last
@@ -236,8 +265,12 @@ public class BedrockService {
         if ("user".equals(lastRole)) {
             messages.remove(messages.size() - 1);
         }
-        messages.add(Map.of("role", "user", "content", userMessage));
+        messages.add(text(ConversationRole.USER, userMessage));
         return messages;
+    }
+
+    private static Message text(ConversationRole role, String content) {
+        return Message.builder().role(role).content(ContentBlock.fromText(content)).build();
     }
 
     public List<String> generateSuggestedActions(String context) {

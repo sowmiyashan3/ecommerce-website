@@ -96,7 +96,8 @@ public class ChatTools {
     private Result searchProducts(JsonNode input) {
         String query = text(input, "query");
         String category = text(input, "category");
-        BigDecimal maxPrice = input.hasNonNull("maxPrice") ? input.get("maxPrice").decimalValue() : null;
+        BigDecimal maxPrice = input.hasNonNull("maxPrice") && !input.get("maxPrice").asText().isBlank()
+            ? new BigDecimal(input.get("maxPrice").asText()) : null; // some models send numbers as text
         List<CatalogProduct> found = catalog.search(query, category, maxPrice, 8);
 
         ObjectNode out = objectMapper.createObjectNode();

@@ -12,11 +12,12 @@ own Terraform state file, so you can apply and destroy them one at a time.
 | 4b | `services` | add user / cart / order | done |
 | 5 | `events` | order events: SNS topic, SQS queues, confirmation-email Lambda; order + product switched to AWS | done |
 | 5b | `services` + code | payment-service as a Lambda with SnapStart behind the load balancer | done |
-| 6 | `services` | chat-service on ECS, calling Claude on Amazon Bedrock | **this step** |
-| 7 | frontend move | React on S3 + CloudFront, `/api/*` routed to the load balancer, then remove the EC2 | |
+| 6 | `services` + code | chat-service on ECS, calling Claude (Sonnet 4.6) on Amazon Bedrock via the Converse API | done |
+| 7 | `frontend` | React on private S3 + CloudFront (HTTPS), `/api/*` routed to the load balancer, load balancer closed to everyone but CloudFront | **this step** |
 
 Everything we run lives in **private** subnets. The only things with public IPs
-are the load balancer and the NAT gateway, which is how companies do it.
+are the load balancer and the NAT gateway, which is how companies do it. After step 7
+the only public door is CloudFront: the load balancer answers CloudFront and nobody else.
 
 ---
 
@@ -897,58 +898,71 @@ and attaching AWS's managed `AWSLambdaVPCAccessExecutionRole` to an `ecommerce-*
  Browser ─▶ ALB /api/chat/* ─▶ chat-service (ECS, private subnet)
                                  ├─ product-service.ecommerce.local  (search the real catalogue)
                                  ├─ order-service.ecommerce.local    (the user's own orders)
-                                 └─ NAT ─▶ Amazon Bedrock: Claude (us.anthropic.claude-opus-5-5)
-                                            InvokeModel, with tools searchProducts / getOrderStatus
+                                 └─ NAT ─▶ Amazon Bedrock (Converse API): Claude Sonnet 4.6
+                                            with tools searchProducts / getOrderStatus
 ```
 
 Same pattern as step 4b: one more entry in `services.tf`, one more name in the workflow's
-build list. What's new is AWS permission to call Bedrock.
+build list. What's new is AWS permission to call Bedrock, and the chat code now talks to
+Bedrock through the **Converse API**, which is the same for every model. So the chatbot can
+run on Claude Sonnet 4.6 (the default), another Claude, or Amazon Nova, and switching is one setting.
 
 ### What changes
 
 | File | Change |
 |------|--------|
+| `backend/chat-service/.../BedrockService.java` | Uses Bedrock's Converse API instead of Claude's own request format; tool use works the same for Claude and Nova |
+| `backend/chat-service/.../Documents.java` | Small helper: JSON ⇄ AWS SDK `Document` (tool inputs and schemas) |
+| `backend/chat-service/.../ChatTools.java` | `maxPrice` also accepted as text (some models send numbers that way) |
+| `backend/chat-service/src/test/.../BedrockServiceTest.java` | Tests rewritten for Converse (7 tests, fake Bedrock) |
 | `infra/backend/services/services.tf` | `chat-service` (8087, `/api/chat`, database `thangamart_chat`) |
-| `infra/backend/services/aws_access.tf` | chat-service gets `BEDROCK_MODEL_ID` and `BEDROCK_EFFORT`, and permission for `bedrock:InvokeModel` on exactly that model |
-| `infra/backend/services/variables.tf` | `bedrock_model_id` (default `us.anthropic.claude-opus-5-5`), `bedrock_effort` (default `low`: quick, cheap chat answers) |
-| `.github/workflows/backend-deploy.yml` | `chat-service` in the build list |
+| `infra/backend/services/aws_access.tf` | The model choice (`local.bedrock_model_id`, default `us.anthropic.claude-sonnet-4-6`); chat-service gets `BEDROCK_MODEL_ID`, `BEDROCK_EFFORT` and permission for `bedrock:InvokeModel` on exactly that model |
+| `infra/backend/services/variables.tf` | `bedrock_model_id` (empty = the default above), `bedrock_effort` (empty = not sent; Claude only, ignored for Nova) |
+| `.github/workflows/backend-deploy.yml`, `backend-infra.yml` | `chat-service` in the build list; GitHub variable `BEDROCK_MODEL_ID` passed to Terraform |
 
-**Why the permission names two things:** `us.anthropic.claude-opus-5-5` is a *cross-region
-inference profile*. Bedrock may run each request in any of several US regions, whichever has
-capacity. So the role may use the profile (in us-east-1) **and** the model itself in any region
-(`arn:aws:bedrock:*::foundation-model/anthropic.claude-opus-5-5*`).
+**Why the permission names two things:** a model ID like `us.anthropic.claude-sonnet-4-6` is a
+*cross-region inference profile*. Bedrock may run each request in any of several US regions,
+whichever has capacity. So the role may use the profile (in us-east-1) **and** the model itself
+in any region (`arn:aws:bedrock:*::foundation-model/anthropic.claude-sonnet-4-6*`).
 
-**Changing the model:** set `bedrock_model_id` to another Claude inference profile ID from the
-Bedrock console (Model catalog) and push; the permission follows automatically. The code needs a
-model that supports tool use (every current Claude model does).
+### Before you push: check the model answers (once)
 
-### Before you push: turn Claude on in your account (once)
-
-The first time an AWS account uses an Anthropic model, Bedrock may ask for a short use-case form,
-and the first call subscribes the account to the model. Do that first call yourself, from your
-laptop (your IAM user has the rights; the service's role deliberately doesn't):
+Do one call yourself from your laptop with the model you'll use (the service's role
+deliberately can't do account sign-ups):
 
 ```bash
-aws bedrock-runtime invoke-model --region us-east-1 \
-  --model-id us.anthropic.claude-opus-5-5 \
-  --cli-binary-format raw-in-base64-out \
-  --body '{"anthropic_version":"bedrock-2023-05-31","max_tokens":100,"messages":[{"role":"user","content":"Say hello in five words."}]}' \
-  /dev/stdout
+MODEL=us.anthropic.claude-sonnet-4-6    # or e.g. us.anthropic.claude-haiku-4-5-20251001-v1:0, us.amazon.nova-pro-v1:0
+aws bedrock-runtime converse --region us-east-1 --model-id "$MODEL" \
+  --messages '[{"role":"user","content":[{"text":"Say hello in five words."}]}]' \
+  --query 'output.message.content[0].text' --output text
 ```
 
-- A JSON reply with `"content":[{"type":"text","text":"..."}]` = ready.
-- *"Model use case details have not been submitted"* = open **Amazon Bedrock > Model catalog >
-  Claude Opus 5.5** in the console (region N. Virginia), submit the form, wait a few minutes,
-  try again.
-- *"AccessDeniedException ... aws-marketplace"* = your IAM user lacks Marketplace rights; an
-  admin user can make this first call instead.
+- A short hello = ready.
+- Claude says *"Model use case details have not been submitted"* = open **Amazon Bedrock >
+  Model catalog**, pick the Claude model (region N. Virginia), submit the form, wait a few
+  minutes, try again.
+- *"... is not available for this account"* = your account can't use that model yet (for
+  Claude, new accounts are often limited until the use-case form is approved or AWS Support
+  raises access). Pick one that answers (on this account: Sonnet 4.6, Haiku 4.5, Nova Lite/Pro did; the 5.x models didn't).
+- Note: `aws bedrock list-inference-profiles` lists every profile in the region, not only the
+  ones your account may use, so a model being listed doesn't mean it will answer.
+
+### Switching the chatbot's model (no code change)
+
+The model is chosen in one place. Set a GitHub **repository variable** (Settings > Secrets and
+variables > Actions > Variables) named `BEDROCK_MODEL_ID` to the ID that answered above, e.g.
+`us.anthropic.claude-sonnet-4-6`. Both workflows pass it to Terraform; if it isn't set, the default
+in `infra/backend/services/aws_access.tf` (Claude Sonnet 4.6) is used. For a local plan with another model:
+`terraform plan -var bedrock_model_id=<id>`. To switch later, change the variable and re-run the
+deploy (Actions > Backend deploy > Re-run, or `services` apply in Backend infra). The permission
+follows the model automatically. The model must support tool use (Nova and every current Claude do).
 
 ### What it costs
 
 | Thing | Price | Per day |
 |-------|-------|---------|
 | 1 more Fargate task | ~$0.025/hour | ~$0.60 |
-| Bedrock (Claude) | per token; see [Bedrock pricing](https://aws.amazon.com/bedrock/pricing/) | a chat message costs about a cent; ~$0 when nobody chats |
+| Bedrock | per token; see [Bedrock pricing](https://aws.amazon.com/bedrock/pricing/) | Sonnet 4.6: about a cent per message (Haiku 4.5 or Nova Lite: less); ~$0 when nobody chats |
 
 Running total about **$6.15 a day** (plus whatever chatting you do).
 
@@ -959,7 +973,7 @@ cd ~/Documents/Projects/ecommerce-website
 unzip -o ~/Downloads/step-6.zip
 cd infra/backend/services && terraform plan     # expect: 9 to add (chat-service's 8 + its Bedrock policy)
 cd ../../..
-git add infra/backend .github/workflows
+git add backend/chat-service infra/backend .github/workflows
 git commit -m "Chat service on ECS with Amazon Bedrock"
 git push
 ```
@@ -971,13 +985,13 @@ cd ~/Documents/Projects/ecommerce-website/infra/backend/services
 API=$(terraform output -raw api_url)
 curl -s "$API/api/chat/health"; echo
 
-# as a guest
+# as a guest (the website sends a random guestId + sessionId; any text works here)
 curl -s -X POST "$API/api/chat/message" -H 'Content-Type: application/json' \
-  -d '{"message":"Do you have yoga mats? What do they cost?"}'; echo
+  -d '{"message":"Do you have yoga mats? What do they cost?","sessionId":"test-1","guestId":"guest-test"}'; echo
 
 # logged in (TOKEN from step 4b): it can look up YOUR orders
 curl -s -X POST "$API/api/chat/message" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"message":"What is the status of my last order?"}'; echo
+  -d '{"message":"What is the status of my last order?","sessionId":"test-2"}'; echo
 ```
 
 The answers should name real products and prices from your catalogue. If the reply is an
@@ -994,6 +1008,116 @@ Nothing to change: the role only creates the IAM policy; it never calls Bedrock 
 
 ---
 
+## Step 7: the website on S3 + CloudFront (`infra/backend/frontend`)
+
+### The picture
+
+```
+                             ┌─ /api/*        ─▶ ALB (port 80, CloudFront-only firewall) ─▶ ECS / Lambda
+ Browser ──HTTPS──▶ CloudFront
+   https://dxxxx.cloudfront.net └─ everything else ─▶ S3 bucket (private; only CloudFront may read)
+```
+
+One address for the app and the API. The React app already calls `/api/...` on the
+address it was loaded from (`REACT_APP_API_URL` empty), so nothing in the app changes:
+
+- **No CORS problems:** browser, app and API share one origin.
+- **HTTPS for free:** every distribution gets `https://<random>.cloudfront.net` with a
+  certificate. No domain needed. (With a domain you'd add an ACM certificate and an alias.)
+- **The login cookie becomes HTTPS-only** (`COOKIE_SECURE=true`); it stays first-party, so
+  `SameSite=Strict` keeps working.
+- **The load balancer is closed to the internet.** Its firewall now allows only AWS's
+  CloudFront address list (`com.amazonaws.global.cloudfront.origin-facing`).
+- **React Router pages** (`/product/12`, `/cart`): a tiny CloudFront Function sends
+  `index.html` for any path without a file extension (what nginx's `try_files` did on the EC2).
+
+### What changes
+
+| File | Change |
+|------|--------|
+| `infra/backend/frontend/` (new layer) | private S3 bucket + bucket policy (this distribution only), Origin Access Control, CloudFront Function `spa-rewrite.js`, the distribution (S3 + ALB origins, `/api/*` uncached with cookies passed through, 60 s API timeout for the chatbot), and 3 SSM parameters `/ecommerce/frontend/{url,bucket,distribution-id}` |
+| `infra/backend/platform/security_groups.tf` | ALB port 80 from the CloudFront prefix list instead of `0.0.0.0/0`; `alb_open_to_internet = true` reopens it for testing |
+| `infra/backend/services/site.tf` (new) | reads `/ecommerce/frontend/url`: when it exists, CORS = that address, `COOKIE_SECURE=true`, and the outputs (`api_url`, health checks) use it. Before the frontend layer exists it changes nothing |
+| `.github/workflows/frontend-deploy.yml` | rewritten: lint, test, build, `s3 sync` (hashed `static/` files cached a year, the rest `no-cache`), CloudFront invalidation, check |
+| `.github/workflows/backend-infra.yml` | new layer choice `frontend` |
+| `.github/workflows/infra.yml`, `infra/frontend/`, `frontend/nginx.conf` | **delete** (the old EC2 stack, already destroyed) |
+
+### What it costs
+
+| Thing | Price | Per day |
+|-------|-------|---------|
+| CloudFront | free tier: 1 TB out + 10 M requests a month | $0 |
+| CloudFront Function | free tier: 2 M calls a month | $0 |
+| S3 bucket (a few MB) | $0.023/GB-month | $0 |
+
+Still about **$6.15 a day** in total; the NAT gateway, load balancer and Fargate tasks are
+the bill. CloudFront doesn't add to it at this size.
+
+### Run it
+
+**1. Unzip, remove the old EC2 pieces, plan the new layer:**
+
+```bash
+cd ~/Documents/Projects/ecommerce-website
+unzip -o ~/Downloads/step-7.zip
+git rm -r -q infra/frontend .github/workflows/infra.yml frontend/nginx.conf
+cd infra/backend/frontend
+terraform init -backend-config="bucket=ecommerce-tfstate-$(aws sts get-caller-identity --query Account --output text)"
+terraform plan       # expect: 10 to add
+cd ../platform && terraform plan    # expect: only the ALB port-80 rule changes (0.0.0.0/0 -> CloudFront list)
+cd ../../..
+```
+
+**2. Commit and push:**
+
+```bash
+git add -A infra .github frontend
+git commit -m "Frontend on S3 + CloudFront, ALB closed to CloudFront only"
+git push
+```
+
+The push runs **Backend deploy** on its own (services changed). That's harmless: the
+frontend layer doesn't exist yet, so nothing changes for the services.
+
+**3. Apply, in this order** (Actions > Backend infrastructure > Run workflow, action `apply`):
+
+1. layer `frontend` (~5 minutes: CloudFront copies itself to its edge locations). The
+   summary shows `site_url`.
+2. layer `platform` (closes the ALB to everyone but CloudFront; seconds).
+3. layer `services` (picks up the CloudFront address: CORS + HTTPS-only cookie; the six
+   services roll over, ~5 minutes).
+
+Then Actions > **Frontend (build and deploy)** > Run workflow (it only runs on its own when
+`frontend/app` changes).
+
+### Check it worked
+
+```bash
+SITE=$(cd infra/backend/frontend && terraform output -raw site_url); echo $SITE
+curl -sI "$SITE/" | head -1                         # HTTP/2 200 (from S3)
+curl -sI "$SITE/product/12" | head -1               # HTTP/2 200 (index.html; React shows the page)
+curl -s  "$SITE/api/products/health"; echo          # through CloudFront to the ALB
+curl -s -m 5 "http://$(aws elbv2 describe-load-balancers --names ecommerce-alb \
+  --query 'LoadBalancers[0].DNSName' --output text)/api/products/health" || echo "ALB closed to the internet: good"
+```
+
+Then open the site in the browser: browse products, register, log in, add to cart, check out,
+ask the chatbot. In DevTools > Application > Cookies the refresh cookie should show **Secure**.
+From now on, use `$SITE` wherever earlier steps used the ALB address (`terraform output api_url`
+in `services` already prints it).
+
+**If something's off:**
+- *Blank page / old app:* re-run Frontend deploy (it clears the CloudFront cache).
+- *`/api/...` gives 504:* the ALB firewall must allow CloudFront; check the `platform` apply ran.
+- *Login works but you're logged out on refresh:* the `services` apply hasn't run yet (cookie
+  was set for the old setup); run it, then log in again.
+
+### GitHub role permissions
+
+Nothing to change: PowerUserAccess covers CloudFront, S3 and SSM.
+
+---
+
 ## Teardown (after your 2-3 days)
 
 Destroy layers in **reverse order**, network last. A layer can't be removed while
@@ -1001,7 +1125,7 @@ something from a later layer still sits in it (e.g. AWS refuses to delete a subn
 still has a load balancer or a database in it).
 
 ```
-frontend move -> chat -> payment -> services -> events -> platform -> data -> network
+frontend -> services (chat, payment and the rest go together) -> events -> platform -> data -> network
 ```
 
 For each layer, either Actions > Backend infrastructure > layer, action `destroy`, confirm
@@ -1012,7 +1136,9 @@ cd infra/backend/<layer>
 terraform destroy
 ```
 
-Right now that means `services`, then `events`, then `platform`, then `data`, then `network`. Destroying `platform` also
+That means `frontend`, then `services`, then `events`, then `platform`, then `data`, then `network`.
+Destroying `frontend` takes ~5-10 minutes (CloudFront must switch the distribution off at every edge
+before deleting it) and empties the bucket for you. Destroying `platform` also
 deletes the ECR repo with its images and the two secrets immediately (no 7-day waiting period). Destroying
 `data` takes about 5 minutes and deletes the database **with all its data** (no final
 snapshot) and its secret. Afterwards,
@@ -1028,6 +1154,8 @@ aws ecr describe-repositories --query 'repositories[].repositoryName'
 aws ecs list-services --cluster ecommerce 2>/dev/null
 aws sns list-topics --query 'Topics[].TopicArn' | grep ecommerce
 aws sqs list-queues --queue-name-prefix ecommerce
+aws cloudfront list-distributions --query 'DistributionList.Items[].DomainName'
+aws s3 ls | grep ecommerce          # only the tfstate bucket should be left
 ```
 
 Destroying `events` also removes the SES sender identity; nothing is left to pay for.
@@ -1043,11 +1171,14 @@ Then delete the one thing Terraform doesn't own, the image-tag parameter (free, 
 aws ssm delete-parameter --name /ecommerce/backend/image-tag
 ```
 
+(The `/ecommerce/frontend/*` parameters belong to the `frontend` layer and go with it.)
+
 All should print `[]` (or no ecommerce entries).
 
 Not removed by teardown, on purpose: the state bucket and GitHub role from
-`infra/bootstrap` (they cost almost nothing), and the frontend EC2 stack until step 7
-replaces it.
+`infra/bootstrap` (they cost almost nothing). Delete those last, by hand, if you're done for good:
+`cd infra/bootstrap && terraform destroy` (the state bucket must be emptied first:
+`aws s3 rm s3://ecommerce-tfstate-<account> --recursive`, including old versions if versioning is on).
 
 > **Aside: regional NAT gateways.** Since Nov 2025 AWS also offers a single "regional" NAT
 > gateway that spans AZs by itself. It's new, so we use the classic one-per-AZ setup that

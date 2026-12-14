@@ -1,7 +1,7 @@
 # ---------------------------------------------------------------------------
 # Two firewalls, chained together:
 #
-#   Internet ──80──▶ [alb] ──8081-8087──▶ [ecs-tasks] ──3306──▶ [mysql, step 2]
+#   CloudFront ──80──▶ [alb] ──8081-8087──▶ [ecs-tasks] ──3306──▶ [mysql, step 2]
 #                                           ▲      │
 #                                           └──────┘ service-to-service calls
 #
@@ -16,15 +16,21 @@ resource "aws_security_group" "alb" {
   tags        = { Name = "${var.project}-alb" }
 }
 
-# HTTP from anywhere for now, so you can test the API directly. When CloudFront
-# arrives (last step) this gets narrowed to CloudFront only.
+# Only CloudFront may reach the load balancer (step 7). AWS keeps a list of
+# CloudFront's addresses (a "managed prefix list") up to date for us.
+# Set alb_open_to_internet = true to test the ALB directly again.
+data "aws_ec2_managed_prefix_list" "cloudfront" {
+  name = "com.amazonaws.global.cloudfront.origin-facing"
+}
+
 resource "aws_vpc_security_group_ingress_rule" "alb_http" {
   security_group_id = aws_security_group.alb.id
-  description       = "HTTP from the internet"
+  description       = var.alb_open_to_internet ? "HTTP from the internet" : "HTTP from CloudFront only"
   ip_protocol       = "tcp"
   from_port         = 80
   to_port           = 80
-  cidr_ipv4         = "0.0.0.0/0"
+  cidr_ipv4         = var.alb_open_to_internet ? "0.0.0.0/0" : null
+  prefix_list_id    = var.alb_open_to_internet ? null : data.aws_ec2_managed_prefix_list.cloudfront.id
 }
 
 # The ALB may only talk to the service ports of the tasks.

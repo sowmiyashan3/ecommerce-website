@@ -1,0 +1,165 @@
+# Builds the backend services into Docker images and deploys them to ECS.
+#
+#   push to main (backend/ or infra/backend/services/ changed)
+#     1. test     mvn verify (same as backend-ci.yml)
+#     2. build    one Docker image per service, pushed to ECR as
+#                 ecommerce-backend:<service>-<short git sha>
+#     3. deploy   save the sha in SSM (/ecommerce/backend/image-tag), then
+#                 terraform apply infra/backend/services, which rolls the
+#                 ECS services onto the new images and waits until healthy.
+#
+# Manual run: Actions tab > "Backend deploy" > Run workflow.
+name: Backend deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "infra/backend/services/**"
+      - ".github/workflows/backend-deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+# One deploy at a time; a newer push waits for the running one to finish.
+concurrency:
+  group: backend-deploy
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || secrets.AWS_REGION || 'us-east-1' }}
+  ECR_REPOSITORY: ecommerce-backend
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+
+      - name: Build and run tests
+        run: mvn -B verify
+
+  build:
+    name: Build ${{ matrix.service }}
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      # The services that run on ECS. Add one here when it's added to
+      # infra/backend/services/services.tf.
+      matrix:
+        service:
+          - auth-service
+          - product-service
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Short commit id
+        id: tag
+        run: echo "tag=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to AWS
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log in to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # Tags are immutable, so a re-run of the same commit would fail to push.
+      # If this exact image is already there, skip the build.
+      - name: Already built?
+        id: exists
+        run: |
+          if aws ecr describe-images --repository-name "$ECR_REPOSITORY" \
+               --image-ids imageTag="${{ matrix.service }}-${{ steps.tag.outputs.tag }}" >/dev/null 2>&1; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "Image already in ECR, skipping build."
+          fi
+
+      - name: Set up Docker Buildx
+        if: steps.exists.outputs.found != 'true'
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build and push
+        if: steps.exists.outputs.found != 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: backend
+          file: backend/Dockerfile
+          build-args: SERVICE=${{ matrix.service }}
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ matrix.service }}-${{ steps.tag.outputs.tag }}
+          # Reuse unchanged layers from earlier runs (Maven downloads etc.).
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+  deploy:
+    name: Deploy to ECS
+    needs: build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/backend/services
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Log in to AWS
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # Terraform reads the tag from here (see lookup.tf).
+      - name: Record which build to deploy
+        run: |
+          aws ssm put-parameter --name /ecommerce/backend/image-tag \
+            --type String --overwrite --value "${{ needs.build.outputs.tag }}"
+
+      - name: Install Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.17"
+          terraform_wrapper: false
+
+      - name: terraform init
+        run: terraform init -input=false -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}"
+
+      - name: terraform fmt
+        run: terraform fmt -check -recursive
+
+      - name: terraform validate
+        run: terraform validate
+
+      - name: terraform plan
+        run: terraform plan -input=false -out=tfplan
+
+      # Waits until the new tasks pass their health checks (can take ~3-5 min).
+      - name: terraform apply
+        run: terraform apply -input=false tfplan
+
+      - name: Summary
+        run: |
+          {
+            echo "### Deployed ${{ needs.build.outputs.tag }}"
+            echo '```'
+            terraform output
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

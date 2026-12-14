@@ -1,0 +1,111 @@
+# Runs Terraform for one layer of the backend (infra/backend/<layer>).
+# Manual only: Actions tab > "Backend infrastructure (Terraform)" > Run workflow,
+# then pick the layer and what to do. Nothing runs on push, so the backend
+# never gets created (and starts costing money) by accident.
+#
+#   plan    : show what would change. Changes nothing. Always safe.
+#   apply   : plan, then make the changes.
+#   destroy : delete everything in that layer. You must type the layer's name
+#             in "confirm" as well, so a mis-click can't wipe it.
+#
+# "services" is normally deployed by backend-deploy.yml, which builds the
+# images first. Use this workflow for its plan, or to destroy it.
+name: Backend infrastructure (Terraform)
+
+on:
+  workflow_dispatch:
+    inputs:
+      layer:
+        description: "Which layer (folder in infra/backend)"
+        type: choice
+        options:
+          - network
+          - data
+          - platform
+          - services
+      action:
+        description: "What to do"
+        type: choice
+        default: plan
+        options:
+          - plan
+          - apply
+          - destroy
+      confirm:
+        description: "Only for destroy: type the layer name again"
+        type: string
+        required: false
+
+permissions:
+  id-token: write
+  contents: read
+
+# One run per layer at a time. A second run waits instead of fighting over the state lock.
+concurrency:
+  group: terraform-backend-${{ inputs.layer }}
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || secrets.AWS_REGION || 'us-east-1' }}
+
+jobs:
+  terraform:
+    name: ${{ inputs.action }} ${{ inputs.layer }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/backend/${{ inputs.layer }}
+
+    steps:
+      - name: Check the destroy confirmation
+        if: inputs.action == 'destroy' && inputs.confirm != inputs.layer
+        working-directory: .
+        run: |
+          echo "::error::To destroy, type '${{ inputs.layer }}' in the confirm box."
+          exit 1
+
+      - name: Check out the code
+        uses: actions/checkout@v5
+
+      - name: Log in to AWS
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Install Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.17"
+          terraform_wrapper: false
+
+      - name: terraform init
+        run: terraform init -input=false -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}"
+
+      - name: terraform fmt
+        run: terraform fmt -check -recursive
+
+      - name: terraform validate
+        run: terraform validate
+
+      - name: terraform plan
+        if: inputs.action != 'destroy'
+        run: terraform plan -input=false -out=tfplan
+
+      - name: terraform apply
+        if: inputs.action == 'apply'
+        run: terraform apply -input=false tfplan
+
+      - name: terraform destroy
+        if: inputs.action == 'destroy'
+        run: terraform destroy -input=false -auto-approve
+
+      - name: Summary
+        if: inputs.action == 'apply'
+        run: |
+          {
+            echo "### ${{ inputs.layer }} applied"
+            echo '```'
+            terraform output
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

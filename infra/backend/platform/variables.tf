@@ -1,0 +1,17 @@
+variable "region" {
+  description = "AWS region. Must match the network and data layers."
+  type        = string
+  default     = "us-east-1"
+}
+
+variable "project" {
+  description = "Prefix for resource names. Must stay \"ecommerce\": the GitHub role may only manage IAM roles starting with it."
+  type        = string
+  default     = "ecommerce"
+}
+
+variable "secrets_version" {
+  description = "Bump this number (1 -> 2) and apply to generate NEW JWT and internal API key values. Running tasks keep the old ones until they restart."
+  type        = number
+  default     = 1
+}

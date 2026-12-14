@@ -1,0 +1,607 @@
+# Deploying the backend to AWS
+
+Built in layers, one folder per layer under `infra/backend/`. Each layer has its
+own Terraform state file, so you can apply and destroy them one at a time.
+
+| # | Layer (folder) | What's in it | Status |
+|---|----------------|--------------|--------|
+| 1 | `network` | VPC, 2 AZs, public / app / data subnets, internet gateway, one NAT gateway | done |
+| 2 | `data` | RDS MySQL (password in Secrets Manager), DynamoDB `OrderStatus` | done |
+| 3 | `platform` | ECR repo, ECS Fargate cluster, load balancer, JWT + internal API key secrets, Cloud Map | done |
+| 4 | `services` | auth + product on ECS with `/api/<svc>/*` load balancer rules, and the build + deploy workflow | **this step** |
+| 4b | `services` | add cart / user / order | next |
+| 5 | events + payment | the existing `infra/events`, payment as a Lambda with SnapStart | |
+| 6 | chat | chat-service with Bedrock | |
+| 7 | frontend move | React on S3 + CloudFront, `/api/*` routed to the load balancer, then remove the EC2 | |
+
+Everything we run lives in **private** subnets. The only things with public IPs
+are the load balancer and the NAT gateway, which is how companies do it.
+
+---
+
+## Step 1: the network (`infra/backend/network`)
+
+### The picture
+
+```
+                         Internet
+                            │
+                    Internet Gateway
+                            │
+   ┌──────────── VPC 10.1.0.0/16 ──────────────────────────┐
+   │        AZ a                        AZ b               │
+   │  public  10.1.0.0/24        public  10.1.1.0/24       │  load balancer, NAT
+   │     │ NAT (shared by both AZs)                     │
+   │  app     10.1.10.0/24       app     10.1.11.0/24      │  ECS tasks, Lambdas
+   │  data    10.1.20.0/24       data    10.1.21.0/24      │  RDS MySQL
+   └───────────────────────────────────────────────────────┘
+```
+
+### Words you'll see
+
+- **VPC**: your own private network inside AWS. `10.1.0.0/16` means 65,536 addresses
+  starting with `10.1.`. It's `10.1` (not `10.0`) so it never clashes with the frontend
+  VPC you already have.
+- **Availability zone (AZ)**: one data centre (or group of them) in the region, e.g.
+  `us-east-1a`. Everything is copied into **two** AZs so one can fail and the site stays up.
+  RDS and the load balancer actually *require* two.
+- **Subnet**: a slice of the VPC that lives in exactly one AZ. We make three kinds:
+
+| Tier | Can the internet reach it? | Can it reach the internet? | Who lives there |
+|------|----------------------------|----------------------------|-----------------|
+| `public` | yes (only things with a public IP) | yes | load balancer, NAT gateway |
+| `app` (private) | **no** | yes, *outbound only*, through NAT | ECS tasks, Lambdas |
+| `data` (isolated) | **no** | **no** | the database |
+
+- **Route table**: a subnet's signposts. What makes a subnet public or private is just one
+  line, the `0.0.0.0/0` ("everything else") route: to the internet gateway = public, to a
+  NAT gateway = private, missing = isolated. See `routing.tf`.
+- **Internet gateway**: the VPC's door to the internet. Free.
+- **NAT gateway**: lets private tasks make *outgoing* calls (pull Docker images, call
+  Bedrock, send email via SES) while nobody outside can start a connection *in*. Like a
+  receptionist who makes calls for you but never puts outside callers through.
+  It sits in a public subnet with a fixed public IP (an *Elastic IP*).
+- **Gateway endpoints** (S3, DynamoDB): free private shortcuts. ECS pulls image layers
+  from S3, and order-service will use DynamoDB; this traffic skips the NAT (no per-GB fee)
+  and never touches the internet.
+- **Default security group**: every new VPC gets one that allows everything inside it.
+  We empty it (`vpc.tf`), so anything created without a proper security group gets no access.
+
+### Files
+
+| File | What it does |
+|------|--------------|
+| `versions.tf` | AWS provider, state stored at `backend/network/terraform.tfstate` in your existing state bucket |
+| `variables.tf` | region, VPC range, `nat_gateway_per_az` |
+| `vpc.tf` | the VPC, emptied default security group, internet gateway |
+| `subnets.tf` | 6 subnets (3 tiers x 2 AZs), each tagged `Tier = public/app/data` |
+| `routing.tf` | route tables, Elastic IP, NAT gateway |
+| `endpoints.tf` | S3 and DynamoDB gateway endpoints |
+| `outputs.tf` | ids printed after apply |
+
+Later layers find the VPC and subnets **by their tags** (`Name = ecommerce-backend-vpc`,
+`Tier = app`, ...), so you never copy ids around.
+
+`.github/workflows/backend-infra.yml` is a new **manual** workflow: you pick a layer and
+plan / apply / destroy. It never runs on push, so the backend can't get created (and start
+costing money) by accident.
+
+### What it costs
+
+| Thing | Price | Per day |
+|-------|-------|---------|
+| 1 NAT gateway | $0.045/hour + $0.045/GB through it | ~$1.08 |
+| 1 Elastic IP (public IPv4) | $0.005/hour | ~$0.12 |
+| VPC, subnets, route tables, IGW, gateway endpoints | free | $0 |
+
+So about **$1.20 a day** for this layer, idle or not.
+
+**One NAT, not two (your choice).** Both AZs share one NAT gateway in AZ a. The trade-off:
+if AZ a has an outage, tasks in AZ b can't reach the internet until it's back. Production
+setups run one NAT per AZ for that reason; for a 2-3 day run one is plenty. To switch,
+set `nat_gateway_per_az = true` in `variables.tf` (adds 1 NAT, 1 EIP and a second app route table, ~$2.40/day total).
+
+### Run it
+
+From `~/Documents/Projects/ecommerce-website`:
+
+```bash
+unzip -o ~/Downloads/step-1.zip
+```
+
+**1. Plan on your laptop first** (changes nothing, just shows you what will be created):
+
+```bash
+cd infra/backend/network
+terraform init -backend-config="bucket=ecommerce-tfstate-$(aws sts get-caller-identity --query Account --output text)"
+terraform plan
+```
+
+You should see **`Plan: 22 to add, 0 to change, 0 to destroy.`** Read through it: 1 VPC,
+6 subnets, 3 route tables (public, app, data), 1 EIP, 1 NAT gateway, 2 endpoints, and so on.
+
+`terraform init` also creates `.terraform.lock.hcl` (pins the provider version). Commit it.
+
+**2. Commit and push:**
+
+```bash
+cd ~/Documents/Projects/ecommerce-website
+git add infra/backend .github/workflows/backend-infra.yml
+git commit -m "Backend network: VPC, private subnets, NAT"
+git push
+```
+
+**3. Apply through GitHub** (the company way: changes go through CI, not a laptop):
+Actions tab > **Backend infrastructure (Terraform)** > **Run workflow** > layer `network`,
+action `apply`. Takes 2-3 minutes (the NAT gateway is the slow part). The run's summary
+page shows the outputs.
+
+Prefer your laptop? `terraform apply` in `infra/backend/network` does the same thing,
+since both use the same state file. Just don't run both at once (the lock stops you anyway).
+
+### Check it worked
+
+```bash
+aws ec2 describe-subnets --filters Name=tag:Project,Values=ecommerce Name=tag:Stack,Values=backend-network \
+  --query 'Subnets[].[Tags[?Key==`Name`]|[0].Value,CidrBlock,AvailabilityZone]' --output table
+
+aws ec2 describe-nat-gateways --filter Name=tag:Project,Values=ecommerce \
+  --query 'NatGateways[].[Tags[?Key==`Name`]|[0].Value,State]' --output table
+```
+
+Six subnets, one NAT in state `available`. In the console: **VPC > Your VPCs >
+ecommerce-backend-vpc > Resource map** draws the whole thing for you. Worth a look.
+
+### GitHub role permissions
+
+Nothing to change for this step: the `ecommerce-github-actions` role has PowerUserAccess,
+which covers VPC, EC2 and NAT. Later layers create IAM roles for ECS tasks and Lambdas;
+those are fine as long as their names start with `ecommerce-` (the limit from bootstrap).
+If a later layer needs more, that step will say so and include the change to
+`infra/bootstrap`.
+
+---
+
+## Step 2: the data layer (`infra/backend/data`)
+
+### The picture
+
+```
+   app subnets (ECS tasks, later)                 data subnets (no internet)
+   10.1.10.0/24, 10.1.11.0/24  ──── 3306 ────▶  [ecommerce-mysql security group]
+                                                        │
+                                                RDS MySQL 8.4  "ecommerce-mysql"
+                                                  ├─ thangamart_auth
+                                                  ├─ thangamart_product      created by each
+                                                  ├─ thangamart_cart ...     service on first start
+
+   order-service ──(S3/DynamoDB endpoint from step 1)──▶ DynamoDB table "OrderStatus"
+
+   Secrets Manager: rds!db-...  {"username": "thangamart", "password": "<generated>"}
+```
+
+### What it creates and why
+
+| Thing | Why |
+|-------|-----|
+| **DB subnet group** `ecommerce-mysql` | Tells RDS which subnets it may use: the two isolated `data` subnets. RDS requires two AZs even for one instance, so it can move or add a standby later. |
+| **Security group** `ecommerce-mysql` | The database's firewall. Allows MySQL (port 3306) **only from the two app subnets**. Nothing else in the VPC, and nothing on the internet, can even try a password. |
+| **RDS MySQL 8.4** `ecommerce-mysql` | One database *server*. Each service creates its own *database* inside it on first start (`thangamart_auth`, `thangamart_product`, ...), exactly like docker-compose does today. Encrypted, no public IP, 1 day of automatic backups. |
+| **Secret** in Secrets Manager | RDS generates the admin password itself (`manage_master_user_password`). It never appears in code, Terraform state, plan output or GitHub logs. In step 4, ECS reads it straight from the secret into `DB_USERNAME` / `DB_PASSWORD` when a task starts. |
+| **DynamoDB table** `OrderStatus` | order-service writes one row per status change (key `orderId` + `eventTime`), giving each order a history. The current status stays in MySQL. On-demand billing: you pay per request, nothing when idle. |
+
+You can't connect to this database from your laptop, and that's the point: it has no public
+address and its subnets have no internet route. The services in step 4 are the first things
+that will talk to it.
+
+**Simplifications vs. a real company** (each is one line to change):
+`multi_az = false` (no standby copy in the other AZ), `deletion_protection = false` and
+`skip_final_snapshot = true` (so teardown is clean), and all services share the admin user
+instead of one MySQL user each.
+
+### Files
+
+| File | What it does |
+|------|--------------|
+| `lookup.tf` | Finds the step 1 VPC and subnets by their tags |
+| `rds.tf` | Subnet group, security group, the MySQL instance |
+| `dynamodb.tf` | The `OrderStatus` table |
+| `variables.tf` | Instance size (`db.t4g.micro`) and admin user name |
+| `outputs.tf` | Endpoint, secret ARN, table name |
+
+`.github/workflows/backend-infra.yml` gets one change: `data` in the layer list.
+
+### What it costs
+
+| Thing | Price | Per day |
+|-------|-------|---------|
+| RDS db.t4g.micro | ~$0.016/hour | ~$0.39 |
+| 20 GB gp3 storage | ~$0.115/GB-month | ~$0.08 |
+| Secrets Manager secret | $0.40/month | ~$0.01 |
+| DynamoDB on-demand | per request | ~$0 |
+
+About **$0.50 a day**. Together with step 1, the running total is about **$1.70 a day**.
+
+### Run it
+
+From `~/Documents/Projects/ecommerce-website`:
+
+```bash
+unzip -o ~/Downloads/step-2.zip
+cd infra/backend/data
+terraform init -backend-config="bucket=ecommerce-tfstate-$(aws sts get-caller-identity --query Account --output text)"
+terraform plan
+```
+
+Expect **`Plan: 6 to add, 0 to change, 0 to destroy.`** (subnet group, security group,
+2 firewall rules, the database, the table). If it fails with *"no matching EC2 VPC found"*,
+step 1 isn't applied yet.
+
+Commit (including the new `.terraform.lock.hcl`) and push:
+
+```bash
+cd ~/Documents/Projects/ecommerce-website
+git add infra/backend .github/workflows/backend-infra.yml
+git commit -m "Backend data: RDS MySQL and DynamoDB OrderStatus"
+git push
+```
+
+Then Actions > **Backend infrastructure (Terraform)** > layer `data`, action `apply`.
+RDS takes **5-10 minutes** to create; that's normal.
+
+### Check it worked
+
+```bash
+# Status should be "available", PubliclyAccessible False
+aws rds describe-db-instances --db-instance-identifier ecommerce-mysql \
+  --query 'DBInstances[0].[DBInstanceStatus,EngineVersion,Endpoint.Address,PubliclyAccessible]' --output table
+
+# The generated password lives here (prints it, so only on your own screen)
+aws secretsmanager get-secret-value \
+  --secret-id "$(aws rds describe-db-instances --db-instance-identifier ecommerce-mysql --query 'DBInstances[0].MasterUserSecret.SecretArn' --output text)" \
+  --query SecretString --output text
+
+aws dynamodb describe-table --table-name OrderStatus --query 'Table.[TableStatus,KeySchema]'
+```
+
+In the console, **RDS > Databases > ecommerce-mysql > Connectivity & security** shows the
+subnets, the security group and "Publicly accessible: No".
+
+**Password rotation:** Secrets Manager rotates this password automatically every 7 days.
+Your run is 2-3 days, so it won't happen. If it ever does, services pick up the new
+password the next time their tasks restart.
+
+### GitHub role permissions
+
+Nothing to change: PowerUserAccess covers RDS, DynamoDB and Secrets Manager, and it may
+create the RDS service-linked role AWS needs the first time you use RDS in an account.
+
+---
+
+## Step 3: the shared platform (`infra/backend/platform`)
+
+Everything the services will share. After this step there's still no backend *running*;
+step 4 puts the services on it.
+
+### The picture
+
+```
+  Internet
+     │ :80
+  ┌──▼───────────────────────┐  public subnets
+  │ ALB  ecommerce-alb       │  /api/auth/* -> auth-service    (rules come in step 4)
+  │ [sg: ecommerce-alb]      │  /api/products/* -> ...
+  └──┬───────────────────────┘  anything else -> 404 JSON
+     │ :8081-8087
+  ┌──▼───────────────────────┐  app subnets (private)
+  │ ECS cluster "ecommerce"  │  tasks pull images from ECR, read secrets,
+  │ [sg: ecommerce-ecs-tasks]│  call each other via product-service.ecommerce.local
+  └──┬───────────────────────┘
+     │ :3306
+  RDS (step 2)
+
+  ECR:  ecommerce-backend  (tags: auth-service-<sha>, product-service-<sha>, ...)
+  Secrets Manager:  ecommerce/jwt-secret, ecommerce/internal-api-key  (+ the RDS one)
+```
+
+### What it creates and why
+
+| Thing | Why |
+|-------|-----|
+| **1 ECR repository** `ecommerce-backend` | A private Docker registry shared by all services. Each image is tagged `<service>-<git sha>`, e.g. `auth-service-3f2a91c`. Tags are *immutable*: once pushed, a tag can never be overwritten, so you always know exactly what's running. Scanned for known vulnerabilities on push; the newest 5 images per service are kept. (Companies usually give each service its own repo; one is simpler for a test and costs the same.) |
+| **ECS cluster** `ecommerce` | A named group for the services. With **Fargate** there are no servers: each task gets its own small VM, billed per second. Fargate Spot (~70% cheaper, can be interrupted) is enabled too, for step 4 to choose. |
+| **Load balancer** `ecommerce-alb` | The single front door and the "API gateway": it reads the URL path and forwards to the right service. Sits in the public subnets; until step 4 it answers every path with a 404. HTTP only for now; CloudFront adds HTTPS in the last step. |
+| **2 security groups** | `ecommerce-alb` (port 80 in from the internet, out only to the tasks) and `ecommerce-ecs-tasks` (service ports in only from the ALB and from other tasks). Rules point at *each other*, not at IPs, because task IPs change on every restart. |
+| **Cloud Map namespace** `ecommerce.local` | Private DNS for service-to-service calls, e.g. order-service calls `http://product-service.ecommerce.local:8083/api/products`. Only resolvable inside the VPC. |
+| **2 secrets** | `JWT_SECRET` and `INTERNAL_API_KEY`, the values every service needs. Terraform generates random values and writes them straight into Secrets Manager with *write-only* arguments, so they're never in the state file, the plan or GitHub logs. |
+| **ECS execution role** `ecommerce-ecs-execution` | What ECS uses to *start* a task: pull the image, write logs, and read exactly three secrets (the two above + the RDS password). What the code inside may do (DynamoDB, Bedrock...) is a separate role per service in step 4. |
+
+**Terraform 1.11 or newer** is needed for the write-only secrets. Check with
+`terraform version` (the GitHub workflow already uses 1.17).
+
+**Rotating the secrets:** change `secrets_version` to 2 and apply. New values are generated;
+running tasks keep the old ones until they restart, and everyone has to log in again.
+
+### Files
+
+| File | What it does |
+|------|--------------|
+| `locals.tf` | The list of services with their ports and paths (from each `application.yml`) |
+| `lookup.tf` | Finds the VPC, public subnets and the RDS database from steps 1-2 |
+| `ecr.tf` | The repository + "keep 5 per service" clean-up rules |
+| `ecs.tf` | Cluster, Fargate / Fargate Spot, Cloud Map namespace |
+| `security_groups.tf` | The ALB and tasks firewalls |
+| `alb.tf` | Load balancer + port 80 listener (default: 404) |
+| `secrets.tf` | JWT and internal API key |
+| `iam.tf` | Task execution role |
+
+### What it costs
+
+| Thing | Price | Per day |
+|-------|-------|---------|
+| Load balancer | ~$0.0225/hour + a little per request | ~$0.55 |
+| ALB public IPs (one per AZ) | $0.005/hour each | ~$0.24 |
+| 2 secrets | $0.40/month each | ~$0.03 |
+| Cloud Map namespace (a Route 53 private zone) | $0.50/month | ~$0.02 |
+| ECR | repo free; storage $0.10/GB-month (~6 images x ~200 MB) | ~$0.01 |
+| ECS cluster | free (you pay per task, from step 4) | $0 |
+
+About **$0.85 a day**, so the running total is about **$2.55 a day**.
+
+### Run it
+
+Step 2 must be applied first (this layer looks up the database's secret).
+
+```bash
+cd ~/Documents/Projects/ecommerce-website
+unzip -o ~/Downloads/step-3.zip
+cd infra/backend/platform
+terraform init -backend-config="bucket=ecommerce-tfstate-$(aws sts get-caller-identity --query Account --output text)"
+terraform plan
+```
+
+Expect **`Plan: 21 to add, 0 to change, 0 to destroy.`** (ECR repo + clean-up rules,
+cluster + capacity providers + namespace, 7 security group pieces, ALB + listener,
+4 secret pieces, 3 IAM pieces).
+
+Commit (with the new `.terraform.lock.hcl`) and push:
+
+```bash
+cd ~/Documents/Projects/ecommerce-website
+git add infra/backend .github/workflows/backend-infra.yml
+git commit -m "Backend platform: ECR, ECS cluster, ALB, secrets, Cloud Map"
+git push
+```
+
+Then Actions > **Backend infrastructure (Terraform)** > layer `platform`, action `apply`.
+About 3-4 minutes (the load balancer is the slow part).
+
+### Check it worked
+
+```bash
+cd ~/Documents/Projects/ecommerce-website/infra/backend/platform
+curl -i "$(terraform output -raw api_url)/api/products"
+```
+
+You should get `HTTP/1.1 404` with `{"error":"No such API route"}`. That's the load
+balancer answering; there's just nothing behind it yet.
+
+```bash
+aws ecr describe-repositories --query 'repositories[].repositoryName' --output table
+aws secretsmanager list-secrets --query 'SecretList[].Name' --output table
+```
+
+One repo (`ecommerce-backend`), and three secrets (`ecommerce/jwt-secret`, `ecommerce/internal-api-key`, `rds!db-...`).
+
+### GitHub role permissions
+
+Nothing to change. PowerUserAccess covers ECR, ECS, load balancers, Secrets Manager and
+Cloud Map, and the bootstrap's limited IAM policy lets it create `ecommerce-ecs-execution`
+(name starts with `ecommerce-`).
+
+---
+
+## Step 4: auth + product on ECS (`infra/backend/services`)
+
+The first running backend. Two services, and the pipeline that builds and deploys them.
+
+### The picture
+
+```
+ git push ─▶ GitHub Actions "Backend deploy"
+              1. test     mvn verify
+              2. build    docker build (one per service, in parallel)
+                          push ─▶ ECR ecommerce-backend:auth-service-3f2a91c
+                                                       :product-service-3f2a91c
+              3. deploy   SSM /ecommerce/backend/image-tag = 3f2a91c
+                          terraform apply infra/backend/services
+                             └─ ECS rolls to the new images, waits until healthy
+
+ Browser/curl ─▶ ALB :80 ─┬─ /api/auth/*      ─▶ target group ─▶ auth-service task    ─┐
+                          └─ /api/products/*  ─▶ target group ─▶ product-service task ─┤ app subnets
+                                                                                       ▼
+                                                                       RDS thangamart_auth / _product
+```
+
+### What it creates, per service
+
+| Thing | Why |
+|-------|-----|
+| **Log group** `/ecs/ecommerce/<svc>` | Everything the app prints (Spring Boot logs). Kept 3 days. |
+| **Task role** `ecommerce-<svc>-task` | What the *code* may do in AWS. For now only ECS Exec (a debugging shell). order, chat etc. get DynamoDB / SNS / Bedrock later. |
+| **Task definition** | The recipe: image `ecommerce-backend:<svc>-<sha>`, 0.5 vCPU, 1 GB, port, env variables (DB URL, CORS, other services' `*.ecommerce.local` addresses), and 4 secrets (JWT, internal key, DB user + password) that ECS reads from Secrets Manager at start-up. |
+| **Target group** | The load balancer's list of healthy tasks for this service. Checks `GET /api/<svc>/health` every 15 s. |
+| **Listener rule** | `/api/auth` and `/api/auth/*` ─▶ auth's target group (and the same for products). This is the "API gateway" part. |
+| **Cloud Map service** | Makes `auth-service.ecommerce.local` resolve to the task's private IP, for service-to-service calls. |
+| **ECS service** | Keeps `desired_count` (1) tasks running in the private app subnets, no public IP. Replaces crashed tasks. Deploys are *rolling* (new task up and healthy before the old one stops), and if a new version never gets healthy the **circuit breaker** rolls back to the last good one. |
+
+That's 8 resources x 2 services = **16**.
+
+**How Terraform knows which image to run:** the deploy workflow writes the commit id to the
+SSM parameter `/ecommerce/backend/image-tag`, and Terraform reads it (`lookup.tf`). So a manual
+`terraform plan` always shows what's *actually* deployed, never an old value.
+
+**Settings for now** (all in `variables.tf`): `COOKIE_SECURE=false` (the API is plain HTTP until
+CloudFront), `CORS_ALLOWED_ORIGINS=http://localhost:3000` (becomes the CloudFront address later),
+`AWS_ENABLED=false` (turned on with the events layer), `ADMIN_EMAILS` empty.
+
+### Files
+
+| File | What it does |
+|------|--------------|
+| `services.tf` | The list of services (port, path, database, size). Step 4b adds lines here. |
+| `ecs_service.tf` | Everything in the table above, created once per service |
+| `lookup.tf` | Finds the VPC, database, cluster, ECR repo, ALB, secrets, namespace and the image tag |
+| `variables.tf` | Task count, Fargate Spot, CORS, cookie, admin emails |
+| `.github/workflows/backend-deploy.yml` | **New.** Test ─▶ build + push images ─▶ terraform apply. Runs on every push that changes `backend/` or `infra/backend/services/`. |
+| `.github/workflows/backend-infra.yml` | `services` added to the layer list (for plan / destroy) |
+
+`backend-ci.yml` is now redundant (the deploy workflow runs the same tests first). You can
+delete it: `git rm .github/workflows/backend-ci.yml`.
+
+### What it costs
+
+| Thing | Price | Per day |
+|-------|-------|---------|
+| 2 Fargate tasks, 0.5 vCPU + 1 GB each | ~$0.025/hour each | ~$1.20 |
+| CloudWatch Logs | $0.50/GB ingested | ~$0.01 |
+| SSM parameter | free (standard) | $0 |
+
+About **$1.20 a day**, so the running total is about **$3.75 a day**. Each later service
+adds ~$0.60/day. `use_fargate_spot = true` cuts the task cost by ~70%.
+
+GitHub Actions minutes are free for public repos.
+
+### Run it
+
+```bash
+cd ~/Documents/Projects/ecommerce-website
+unzip -o ~/Downloads/step-4.zip
+cd infra/backend/services
+terraform init -backend-config="bucket=ecommerce-tfstate-$(aws sts get-caller-identity --query Account --output text)"
+terraform validate
+```
+
+(Don't run `terraform plan` locally yet: it needs the image tag that the first deploy
+creates, so it would fail with *"ParameterNotFound"*. After the first deploy it works.)
+
+Commit (with the new `.terraform.lock.hcl`) and push. **This push deploys**, because it
+changes `infra/backend/services/`:
+
+```bash
+cd ~/Documents/Projects/ecommerce-website
+git add infra/backend .github/workflows
+git commit -m "Backend services: auth and product on ECS, deploy workflow"
+git push
+```
+
+Watch Actions > **Backend deploy**. First run takes ~10-12 minutes: tests (~3), Docker builds
+(~4, in parallel), then the deploy waits until both services pass their health checks (~3-5).
+Later runs are faster thanks to the build cache.
+
+### Check it worked
+
+```bash
+cd ~/Documents/Projects/ecommerce-website/infra/backend/services
+API=$(terraform output -raw api_url)
+
+curl -s "$API/api/auth/health"; echo
+curl -s "$API/api/products/health"; echo
+curl -s "$API/api/products/categories"; echo
+curl -s "$API/api/products/all" | head -c 400; echo
+```
+
+Health should answer, and categories/products should return the 50 seeded products
+(product-service created `thangamart_product` and filled it on first start).
+
+Try a login round trip:
+
+```bash
+curl -s -X POST "$API/api/auth/register" -H 'Content-Type: application/json' \
+  -d '{"email":"test@example.com","password":"Test@12345","firstName":"Test","lastName":"User"}'; echo
+
+curl -s -i -X POST "$API/api/auth/login" -H 'Content-Type: application/json' \
+  -d '{"email":"test@example.com","password":"Test@12345"}'
+```
+
+Login should return an access token and a `Set-Cookie` header for the refresh token. That
+proves the whole chain: load balancer, private task, secrets, and MySQL.
+
+**When something goes wrong**, the logs tell you why:
+
+```bash
+aws logs tail /ecs/ecommerce/auth-service --since 15m
+aws logs tail /ecs/ecommerce/product-service --follow     # live, Ctrl+C to stop
+aws ecs describe-services --cluster ecommerce --services auth-service \
+  --query 'services[0].events[:5].message'               # ECS's own story
+```
+
+Common first-deploy problems: *"ResourceInitializationError: unable to pull secrets"* = the
+execution role or NAT (check step 3); *"Access denied for user"* = DB credentials; the task
+keeps restarting with *"health checks failed"* = look at the app log for a stack trace.
+
+**Shell inside a running task** (optional, needs the
+[Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)):
+
+```bash
+TASK=$(aws ecs list-tasks --cluster ecommerce --service-name product-service --query 'taskArns[0]' --output text)
+aws ecs execute-command --cluster ecommerce --task "$TASK" --container product-service --interactive --command "sh"
+```
+
+### GitHub role permissions
+
+Nothing to change. PowerUserAccess covers ECR pushes, ECS, CloudWatch Logs, Cloud Map and SSM
+parameters; the task roles are named `ecommerce-*-task`, which the bootstrap's IAM policy
+allows (including `iam:PassRole`, which ECS needs to give the roles to tasks).
+
+---
+
+## Teardown (after your 2-3 days)
+
+Destroy layers in **reverse order**, network last. A layer can't be removed while
+something from a later layer still sits in it (e.g. AWS refuses to delete a subnet that
+still has a load balancer or a database in it).
+
+```
+frontend move -> chat -> events/payment -> services -> platform -> data -> network
+```
+
+For each layer, either Actions > Backend infrastructure > layer, action `destroy`, confirm
+= the layer name; or on your laptop:
+
+```bash
+cd infra/backend/<layer>
+terraform destroy
+```
+
+Right now that means `services`, then `platform`, then `data`, then `network`. Destroying `platform` also
+deletes the ECR repo with its images and the two secrets immediately (no 7-day waiting period). Destroying
+`data` takes about 5 minutes and deletes the database **with all its data** (no final
+snapshot) and its secret. Afterwards,
+check nothing billable is left:
+
+```bash
+aws ec2 describe-nat-gateways --filter Name=tag:Project,Values=ecommerce Name=state,Values=available,pending --query 'NatGateways[].NatGatewayId'
+aws ec2 describe-addresses --filters Name=tag:Project,Values=ecommerce --query 'Addresses[].PublicIp'
+aws rds describe-db-instances --query 'DBInstances[].DBInstanceIdentifier'
+aws dynamodb list-tables --query 'TableNames'
+aws elbv2 describe-load-balancers --query 'LoadBalancers[].LoadBalancerName'
+aws ecr describe-repositories --query 'repositories[].repositoryName'
+aws ecs list-services --cluster ecommerce 2>/dev/null
+```
+
+Then delete the one thing Terraform doesn't own, the image-tag parameter (free, but tidy):
+
+```bash
+aws ssm delete-parameter --name /ecommerce/backend/image-tag
+```
+
+All should print `[]` (or no ecommerce entries).
+
+Not removed by teardown, on purpose: the state bucket and GitHub role from
+`infra/bootstrap` (they cost almost nothing), and the frontend EC2 stack until step 7
+replaces it.
+
+> **Aside: regional NAT gateways.** Since Nov 2025 AWS also offers a single "regional" NAT
+> gateway that spans AZs by itself. It's new, so we use the classic one-per-AZ setup that
+> you'll find in most companies' code today.

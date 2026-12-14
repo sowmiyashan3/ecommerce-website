@@ -1,5 +1,6 @@
-# Builds the React app and puts it on the EC2 server.
-# Runs on every push to main that changes frontend/app, or by hand from the Actions tab.
+# Builds the React app and puts it in the S3 bucket behind CloudFront (step 7).
+# Runs on every push to main that changes frontend/app, or by hand from the
+# Actions tab (do that once right after applying the `frontend` layer).
 name: Frontend (build and deploy)
 
 on:
@@ -7,8 +8,6 @@ on:
     branches: [main]
     paths:
       - "frontend/app/**"
-      - "frontend/nginx.conf"
-      - ".github/workflows/frontend-deploy.yml"
       - ".github/actions/eslint/**"
   workflow_dispatch:
 
@@ -27,8 +26,7 @@ env:
 
 jobs:
   # ---------- 0. Lint ----------
-  # Runs first, on its own machine. If ESLint finds a problem, this job fails
-  # and the deploy job below never starts.
+  # If ESLint finds a problem, this job fails and the deploy job never starts.
   lint:
     name: Lint
     runs-on: ubuntu-latest
@@ -36,8 +34,6 @@ jobs:
       - name: Check out the code
         uses: actions/checkout@v5
 
-      # Our own composite action (.github/actions/eslint/action.yml).
-      # `with:` is optional here, since these are already the defaults.
       - name: Run ESLint
         uses: ./.github/actions/eslint
         with:
@@ -45,7 +41,7 @@ jobs:
 
   deploy:
     name: Build, test and deploy
-    needs: lint # wait for the lint job, and only run if it passed
+    needs: lint
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -70,19 +66,12 @@ jobs:
         run: npm test -- --watchAll=false
 
       # REACT_APP_* values are baked into the JavaScript at build time.
-      # Empty (the default) = the app calls /api/... on the same server it came from.
+      # Empty (the default) = the app calls /api/... on the same address it came
+      # from, which CloudFront sends to the load balancer. Keep it empty.
       - name: Build
         run: npm run build
         env:
           REACT_APP_API_URL: ${{ vars.REACT_APP_API_URL }}
-
-      # One file holding the site (site/) and the nginx config (nginx.conf).
-      - name: Pack the build and nginx config into one file
-        run: |
-          mkdir -p "$RUNNER_TEMP/pkg"
-          cp -r build "$RUNNER_TEMP/pkg/site"
-          cp ../nginx.conf "$RUNNER_TEMP/pkg/nginx.conf"
-          tar -czf "$RUNNER_TEMP/site.tar.gz" -C "$RUNNER_TEMP/pkg" .
 
       # ---------- 2. Upload ----------
       - name: Log in to AWS
@@ -91,89 +80,48 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
-      # Find the bucket and server Terraform made, by their names, so you don't
-      # have to copy ids into GitHub.
-      - name: Find the bucket and the server
+      # The frontend layer wrote these to SSM, so nothing is copied by hand.
+      - name: Find the bucket and the CloudFront distribution
         id: find
         run: |
-          ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
-          echo "bucket=${PROJECT}-artifacts-${ACCOUNT_ID}" >> "$GITHUB_OUTPUT"
-
-          INSTANCE_ID=$(aws ec2 describe-instances \
-            --filters "Name=tag:Name,Values=${PROJECT}-web" "Name=instance-state-name,Values=running" \
-            --query "Reservations[0].Instances[0].InstanceId" --output text)
-          if [ "$INSTANCE_ID" = "None" ] || [ -z "$INSTANCE_ID" ]; then
-            echo "::error::No running EC2 instance tagged Name=${PROJECT}-web. Did Step 2 apply?"
+          get() { aws ssm get-parameter --name "/${PROJECT}/frontend/$1" --query Parameter.Value --output text; }
+          if ! BUCKET=$(get bucket); then
+            echo "::error::/${PROJECT}/frontend/bucket not found. Apply the 'frontend' layer first (Backend infrastructure workflow)."
             exit 1
           fi
-          echo "instance_id=$INSTANCE_ID" >> "$GITHUB_OUTPUT"
+          echo "bucket=$BUCKET" >> "$GITHUB_OUTPUT"
+          echo "distribution_id=$(get distribution-id)" >> "$GITHUB_OUTPUT"
+          echo "url=$(get url)" >> "$GITHUB_OUTPUT"
 
-          PUBLIC_IP=$(aws ec2 describe-instances --instance-ids "$INSTANCE_ID" \
-            --query "Reservations[0].Instances[0].PublicIpAddress" --output text)
-          echo "public_ip=$PUBLIC_IP" >> "$GITHUB_OUTPUT"
-
+      # Two passes, because the two kinds of file need different caching:
+      #  - static/ files have the content hash in their name (main.3f2a1c.js),
+      #    so browsers and CloudFront may keep them for a year.
+      #  - everything else (index.html, manifest, images) must be re-checked,
+      #    or visitors keep seeing the old app after a deploy.
+      # --delete removes files from older builds.
       - name: Upload the build to S3
-        run: aws s3 cp "$RUNNER_TEMP/site.tar.gz" "s3://${{ steps.find.outputs.bucket }}/frontend/${{ github.sha }}.tar.gz"
-
-      # ---------- 3. Install on the server ----------
-      # Systems Manager runs this script on the server as root. It downloads the
-      # package, checks the new nginx config (and stops if it's broken), unpacks
-      # the site into a new folder, then swaps the folders, so visitors never see
-      # a half-copied site. The previous version stays in ecommerce.old.
-      - name: Tell the server to install the new build
-        id: install
         env:
           BUCKET: ${{ steps.find.outputs.bucket }}
-          INSTANCE_ID: ${{ steps.find.outputs.instance_id }}
         run: |
-          cat > "$RUNNER_TEMP/install.sh" <<SCRIPT
-          set -eu
-          WORK=/tmp/deploy-${GITHUB_SHA}
-          rm -rf "\$WORK" && mkdir -p "\$WORK" && cd "\$WORK"
-          aws s3 cp "s3://${BUCKET}/frontend/${GITHUB_SHA}.tar.gz" package.tar.gz --region "${AWS_REGION}"
-          tar -xzf package.tar.gz
+          aws s3 sync build/static "s3://$BUCKET/static" --delete \
+            --cache-control "public, max-age=31536000, immutable"
+          aws s3 sync build "s3://$BUCKET" --delete --exclude "static/*" \
+            --cache-control "no-cache"
 
-          # nginx config: test it first, only then put it in place.
-          nginx -t -c "\$WORK/nginx.conf"
-          cp /etc/nginx/nginx.conf /etc/nginx/nginx.conf.previous
-          install -m 644 "\$WORK/nginx.conf" /etc/nginx/nginx.conf
-
-          # Site files: unpack next to the live folder, then swap.
-          rm -rf /var/www/ecommerce.new
-          mv "\$WORK/site" /var/www/ecommerce.new
-          chmod -R a+rX /var/www/ecommerce.new
-          rm -rf /var/www/ecommerce.old
-          mv /var/www/ecommerce /var/www/ecommerce.old
-          mv /var/www/ecommerce.new /var/www/ecommerce
-
-          systemctl reload nginx
-          cd / && rm -rf "\$WORK"
-          echo "Deployed ${GITHUB_SHA}"
-          SCRIPT
-
-          COMMAND_ID=$(aws ssm send-command \
-            --instance-ids "$INSTANCE_ID" \
-            --document-name AWS-RunShellScript \
-            --comment "Deploy frontend ${GITHUB_SHA::7}" \
-            --parameters "$(jq -n --rawfile s "$RUNNER_TEMP/install.sh" '{commands: [$s]}')" \
-            --query Command.CommandId --output text)
-          echo "command_id=$COMMAND_ID" >> "$GITHUB_OUTPUT"
-
-          # Wait for the script to finish, then print what it said.
-          sleep 3
-          aws ssm wait command-executed --command-id "$COMMAND_ID" --instance-id "$INSTANCE_ID" || true
-          aws ssm get-command-invocation --command-id "$COMMAND_ID" --instance-id "$INSTANCE_ID" \
-            --query "{Status: Status, Output: StandardOutputContent, Errors: StandardErrorContent}" --output json
-          STATUS=$(aws ssm get-command-invocation --command-id "$COMMAND_ID" --instance-id "$INSTANCE_ID" \
-            --query Status --output text)
-          if [ "$STATUS" != "Success" ]; then
-            echo "::error::The install script on the server ended with status $STATUS (see output above)."
-            exit 1
-          fi
-
-      # ---------- 4. Check ----------
-      - name: Check the site responds
+      # CloudFront may still hold the old index.html at its edges; tell it to
+      # forget everything (the first 1,000 paths a month are free).
+      - name: Clear the CloudFront cache
         run: |
-          URL="http://${{ steps.find.outputs.public_ip }}"
-          curl --fail --silent --show-error --retry 5 --retry-delay 3 --retry-all-errors -o /dev/null "$URL"
+          ID=$(aws cloudfront create-invalidation --distribution-id "${{ steps.find.outputs.distribution_id }}" \
+            --paths "/*" --query Invalidation.Id --output text)
+          aws cloudfront wait invalidation-completed --distribution-id "${{ steps.find.outputs.distribution_id }}" --id "$ID"
+
+      # ---------- 3. Check ----------
+      - name: Check the site and the API respond
+        env:
+          URL: ${{ steps.find.outputs.url }}
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors -o /dev/null "$URL/"
+          curl --fail --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors -o /dev/null "$URL/products"
+          curl --silent --show-error -o /dev/null -w "API /api/products/health: %{http_code}\n" "$URL/api/products/health"
           echo "### Deployed: $URL" >> "$GITHUB_STEP_SUMMARY"

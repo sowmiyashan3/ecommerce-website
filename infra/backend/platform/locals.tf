@@ -1,6 +1,4 @@
-# The backend services that run on ECS, with the port and URL path from each
-# service's application.yml (server.port and server.servlet.context-path).
-# payment-service is missing on purpose: it becomes a Lambda in a later step.
+# ECS services with their port and path (payment is a Lambda)
 locals {
   services = {
     auth-service    = { port = 8081, path = "/api/auth" }

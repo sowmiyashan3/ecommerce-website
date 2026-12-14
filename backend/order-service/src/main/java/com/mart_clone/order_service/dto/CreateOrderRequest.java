@@ -9,11 +9,7 @@ import jakarta.validation.constraints.NotNull;
 
 import java.util.List;
 
-/**
- * What the frontend sends to place an order. There is deliberately no userId and
- * no price: the user comes from the token and prices come from product-service (issue 12).
- * Give either a saved shippingAddressId or a shippingAddress.
- */
+// Place order request, user and prices come from the server
 public record CreateOrderRequest(
     @NotEmpty @Valid List<Item> items,
     Long shippingAddressId,

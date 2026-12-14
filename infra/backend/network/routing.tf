@@ -1,12 +1,6 @@
-# ---------------------------------------------------------------------------
-# Route tables are each subnet's signposts. The ONLY difference between a
-# public, a private and an isolated subnet is what its 0.0.0.0/0 route says:
-#   public -> internet gateway   (two-way internet)
-#   app    -> NAT gateway        (outbound only)
-#   data   -> (no such route)    (no internet)
-# ---------------------------------------------------------------------------
+# Route tables: public goes to IGW, app goes to NAT, data has no internet
 
-# --- public ---------------------------------------------------------------
+# Public
 
 resource "aws_route_table" "public" {
   vpc_id = aws_vpc.main.id
@@ -25,17 +19,7 @@ resource "aws_route_table_association" "public" {
   route_table_id = aws_route_table.public.id
 }
 
-# --- NAT gateways ---------------------------------------------------------
-# A NAT gateway sits in a PUBLIC subnet with a fixed public IP (Elastic IP).
-# Private tasks send their outbound traffic to it; it forwards it to the
-# internet and passes the replies back. Nothing can start a connection inward.
-#
-# We run ONE, in AZ a (nat_gateway_per_az = false). Both AZs' private subnets
-# send their traffic to it. If AZ a went down, AZ b's tasks would lose outbound
-# internet; production setups avoid that with one NAT per AZ (set it to true).
-#
-# Cost: about $0.045/hour (~$1.08/day), plus $0.045 per GB through it.
-# This is the most expensive part of this step, and it runs even when idle.
+# One NAT gateway in AZ a (costs about $1/day)
 
 locals {
   nat_count = var.nat_gateway_per_az ? 2 : 1
@@ -58,10 +42,7 @@ resource "aws_nat_gateway" "main" {
   depends_on = [aws_internet_gateway.main]
 }
 
-# --- app (private) --------------------------------------------------------
-# One table shared by both AZs' app subnets: internet traffic -> the NAT.
-# (With one NAT per AZ you'd need one table per AZ, each pointing at its
-# own NAT. That's why nat_gateway_per_az = true creates two.)
+# App subnets go out through the NAT
 
 resource "aws_route_table" "app" {
   count  = local.nat_count
@@ -81,8 +62,7 @@ resource "aws_route_table_association" "app" {
   route_table_id = aws_route_table.app[var.nat_gateway_per_az ? count.index : 0].id
 }
 
-# --- data (isolated) ------------------------------------------------------
-# Only the built-in "local" route (anything inside 10.1.0.0/16). No way out.
+# Data subnets have no internet route
 
 resource "aws_route_table" "data" {
   vpc_id = aws_vpc.main.id

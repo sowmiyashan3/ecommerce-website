@@ -28,8 +28,7 @@ export const OrderProvider = ({ children }) => {
     setIsLoading(true);
     setError(null);
     try {
-      // No userId or prices: the server takes the user from the login token
-      // and the prices from product-service.
+      // Server gets the user and prices itself
       const order = await orderService.createOrder({
         shippingAddressId: orderData.shippingAddressId,
         shippingAddress: orderData.shippingAddress,
@@ -47,8 +46,7 @@ export const OrderProvider = ({ children }) => {
     }
   };
 
-  // Load user's orders. useCallback keeps the function stable; without it the
-  // Orders page re-fetched forever and stayed on the loading spinner.
+  // Load user's orders (useCallback stops it looping)
   const loadUserOrders = useCallback(async () => {
     if (!user?.id) return { success: false, error: 'Not logged in' };
 

@@ -12,7 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Converts between Jackson JSON and the AWS SDK's Document type (used by the Converse API). */
+// Convert between Jackson JSON and AWS Document
 final class Documents {
 
     private Documents() {

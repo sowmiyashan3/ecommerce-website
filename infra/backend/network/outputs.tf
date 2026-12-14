@@ -1,5 +1,4 @@
-# Shown after apply (or any time with `terraform output`). Later layers find
-# these by their tags, so you don't need to copy them anywhere.
+# Later layers find these by tags
 
 output "vpc_id" {
   value = aws_vpc.main.id

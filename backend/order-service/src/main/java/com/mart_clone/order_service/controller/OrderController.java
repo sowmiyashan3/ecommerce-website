@@ -45,7 +45,7 @@ public class OrderController {
         return new MessageResponse(orderService.getOrderForCurrentUser(orderId).orderStatus());
     }
 
-    /** Service-to-service only (payment-service). Protected by the internal API key, not a user token. */
+    // Internal only, used by payment-service
     @PostMapping("/internal/{orderId:\\d+}/status")
     public MessageResponse updateStatus(@RequestHeader(value = InternalAuth.HEADER, required = false) String key,
                                         @PathVariable Long orderId,

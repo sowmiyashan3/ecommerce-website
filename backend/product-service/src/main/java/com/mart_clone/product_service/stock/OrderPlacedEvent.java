@@ -4,10 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import java.util.List;
 
-/**
- * The part of order-service's OrderCreatedEvent that stock updates need.
- * Other fields in the message (email, total, ...) are ignored.
- */
+// Only the order fields we need for stock
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record OrderPlacedEvent(Long orderId, List<Item> items) {
 

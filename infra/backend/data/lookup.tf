@@ -1,7 +1,4 @@
-# ---------------------------------------------------------------------------
-# Find the network from step 1 by its tags. No ids copied by hand, and this
-# layer doesn't need to read the network layer's state file.
-# ---------------------------------------------------------------------------
+# Find the network from step 1 by its tags
 
 data "aws_vpc" "backend" {
   tags = { Name = "${var.project}-backend-vpc" }
@@ -16,8 +13,7 @@ data "aws_subnets" "data" {
   tags = { Tier = "data" }
 }
 
-# The two private app subnets: where ECS tasks and Lambdas will run.
-# We need their address ranges for the database firewall rule.
+# App subnets, needed for the DB firewall rule
 data "aws_subnets" "app" {
   filter {
     name   = "vpc-id"

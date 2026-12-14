@@ -13,15 +13,7 @@ import software.amazon.awssdk.services.secretsmanager.model.GetSecretValueReques
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * On ECS, the task definition copies secrets from Secrets Manager into environment
- * variables. Lambda has no such feature, so when the *_SECRET_ARN variables are set
- * (only on the Lambda), this reads the secrets once at start-up and exposes them under
- * the same names the app already uses: JWT_SECRET, INTERNAL_API_KEY, DB_USERNAME,
- * DB_PASSWORD. Nothing changes when they're not set (local, docker compose, ECS).
- *
- * Registered in META-INF/spring.factories. Runs before application.yml is resolved.
- */
+// On Lambda, load secrets from Secrets Manager into the usual env names
 public class AwsSecretsEnvironmentPostProcessor implements EnvironmentPostProcessor, Ordered {
 
     @Override

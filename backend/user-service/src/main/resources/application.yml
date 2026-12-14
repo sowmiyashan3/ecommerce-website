@@ -1,7 +1,7 @@
 server:
   port: ${SERVER_PORT:8082}
   servlet:
-    context-path: /api/users   # ALB rule: /api/users/* -> user-service. Health check: /api/users/health
+    context-path: /api/users   # health check: /api/users/health
   forward-headers-strategy: framework
   tomcat:
     redirect-context-root: false   # so POST /api/products is not redirected to /api/products/

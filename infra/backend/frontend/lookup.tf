@@ -16,7 +16,6 @@ data "aws_cloudfront_cache_policy" "disabled" {
 }
 
 data "aws_cloudfront_origin_request_policy" "all_viewer_except_host" {
-  # Pass the browser's cookies, query strings and headers to the ALB, but not the
-  # Host header (the ALB expects its own name, not the cloudfront.net one).
+  # Pass cookies, query strings and headers but not Host
   name = "Managed-AllViewerExceptHostHeader"
 }

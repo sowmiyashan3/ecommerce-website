@@ -32,7 +32,7 @@ public class PaymentService {
     public PaymentDTO processPayment(ProcessPaymentRequest request) {
         AuthenticatedUser user = CurrentUser.get();
 
-        // Ask order-service for the order (with the user's token, so it checks ownership).
+        // Get the order (this also checks it's the user's)
         OrderInfo order = serviceClient.get("order", "/" + request.orderId(), OrderInfo.class);
         if (order == null) {
             throw ApiException.notFound("Order not found");
@@ -55,12 +55,12 @@ public class PaymentService {
             .orderId(order.id())
             .userId(user.userId())
             .paymentMethod(method)
-            .amount(order.totalAmount())   // never trust an amount from the browser
+            .amount(order.totalAmount())   // never trust the amount from the browser
             .transactionId(UUID.randomUUID().toString())
             .paymentStatus(success ? Payment.PaymentStatus.COMPLETED : Payment.PaymentStatus.FAILED)
             .build());
 
-        // Tell order-service the result (service-to-service call with the internal key).
+        // Tell order-service the result
         serviceClient.postInternal("order", "/internal/" + order.id() + "/status",
             Map.of("status", success ? "PAID" : "PAYMENT_FAILED"), Void.class);
 
@@ -81,10 +81,7 @@ public class PaymentService {
             .orElseThrow(() -> ApiException.notFound("Payment not found"));
     }
 
-    /**
-     * Stand-in for a real gateway (Stripe, Razorpay...). Declines card numbers ending
-     * in 0000 so you can test the failure path. Replace before taking real money.
-     */
+    // Fake payment gateway, cards ending in 0000 fail
     private boolean simulateGateway(ProcessPaymentRequest request) {
         String card = request.cardNumber() == null ? "" : request.cardNumber().replaceAll("\\s", "");
         return !card.endsWith("0000");

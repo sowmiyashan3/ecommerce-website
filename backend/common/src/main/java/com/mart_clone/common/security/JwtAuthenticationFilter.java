@@ -14,11 +14,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 
-/**
- * Reads "Authorization: Bearer <token>", verifies it and puts the user into the
- * security context. A missing or bad token simply leaves the request anonymous;
- * Spring Security then answers 401 for protected endpoints.
- */
+// Reads the bearer token and sets the user
 @Slf4j
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 

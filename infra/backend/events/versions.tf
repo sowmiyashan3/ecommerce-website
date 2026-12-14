@@ -13,8 +13,7 @@ terraform {
     }
   }
 
-  # Same state bucket as the other backend layers, its own file inside it:
-  #   terraform init -backend-config="bucket=ecommerce-tfstate-<account id>"
+  # Same state bucket, its own key
   backend "s3" {
     key          = "backend/events/terraform.tfstate"
     region       = "us-east-1"

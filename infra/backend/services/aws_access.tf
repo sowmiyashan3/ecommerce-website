@@ -1,21 +1,9 @@
 locals {
-  # The one place the chatbot's model is chosen. To switch models, set the GitHub
-  # repository variable BEDROCK_MODEL_ID (no code change), or change this default.
+  # Chatbot model, can be overridden with the BEDROCK_MODEL_ID repo variable
   bedrock_model_id = coalesce(var.bedrock_model_id, "us.anthropic.claude-sonnet-4-6")
 }
 
-# ---------------------------------------------------------------------------
-# AWS access for the services that use it (step 5). Everything else keeps
-# AWS_ENABLED=false.
-#
-#   order-service   publishes "order placed" to SNS, writes status history
-#                   to DynamoDB OrderStatus
-#   product-service reads the stock-updates SQS queue and lowers stock
-#   chat-service    calls Claude on Amazon Bedrock (step 6)
-#
-# The topic and queue come from infra/backend/events, the table from
-# infra/backend/data. Apply those first.
-# ---------------------------------------------------------------------------
+# AWS permissions for order, product and chat services
 
 data "aws_sns_topic" "order_placed" {
   name = "${var.project}-order-placed"
@@ -48,7 +36,7 @@ locals {
   }
 }
 
-# What each one's code may do: exactly these actions on exactly these resources.
+# Only these actions on these resources
 data "aws_iam_policy_document" "order_service" {
   statement {
     sid       = "PublishOrderPlaced"
@@ -82,12 +70,7 @@ resource "aws_iam_role_policy" "product_service_aws" {
   policy = data.aws_iam_policy_document.product_service.json
 }
 
-# chat-service: call ONE model through its cross-region inference profile.
-#
-# "us.anthropic.claude-..." is an inference profile: Bedrock may run the request
-# in any of several US regions, whichever has capacity. So the permission needs
-# both the profile (in our region) and the model itself in every region the
-# profile can route to (hence the * for region).
+# chat-service can call this one model (any US region)
 data "aws_iam_policy_document" "chat_service" {
   statement {
     sid     = "InvokeClaude"

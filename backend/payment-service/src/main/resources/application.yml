@@ -1,7 +1,7 @@
 server:
   port: ${SERVER_PORT:8086}
   servlet:
-    context-path: /api/payments   # ALB rule: /api/payments/* -> payment-service. Health check: /api/payments/health
+    context-path: /api/payments   # health check: /api/payments/health
   forward-headers-strategy: framework
   tomcat:
     redirect-context-root: false   # so POST /api/products is not redirected to /api/products/

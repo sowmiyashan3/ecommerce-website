@@ -53,7 +53,7 @@ public class Product {
     @Column(name = "original_price", precision = 10, scale = 2)
     private BigDecimal originalPrice;
 
-    /** How many are in the warehouse. Lowered by the "order placed" event (see StockUpdateService). */
+    // Stock count, lowered when an order is placed
     @Column(name = "stock_quantity")
     private Integer stockQuantity;
 

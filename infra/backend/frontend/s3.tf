@@ -1,8 +1,4 @@
-# ---------------------------------------------------------------------------
-# The bucket holding the built React app (index.html, static/js/..., images).
-# It is PRIVATE: nobody can read it directly, only CloudFront (see the bucket
-# policy at the bottom). That's the company way: one public door, CloudFront.
-# ---------------------------------------------------------------------------
+# Private bucket for the React build, only CloudFront can read it
 
 resource "aws_s3_bucket" "site" {
   bucket        = "${var.project}-frontend-${data.aws_caller_identity.current.account_id}"
@@ -20,7 +16,7 @@ resource "aws_s3_bucket_public_access_block" "site" {
 resource "aws_s3_bucket_ownership_controls" "site" {
   bucket = aws_s3_bucket.site.id
   rule {
-    object_ownership = "BucketOwnerEnforced" # no ACLs; the policy decides
+    object_ownership = "BucketOwnerEnforced" # no ACLs
   }
 }
 

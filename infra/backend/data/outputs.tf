@@ -1,5 +1,4 @@
-# Later layers find these by name (identifier "ecommerce-mysql", table
-# "OrderStatus"), so you don't need to copy them anywhere.
+# Later layers find these by name
 
 output "mysql_endpoint" {
   description = "Host the services connect to (only reachable from inside the VPC)."

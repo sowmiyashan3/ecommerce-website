@@ -1,6 +1,4 @@
-# One Dockerfile for every service. Build from the backend/ folder:
-#   docker build --build-arg SERVICE=auth-service -t thangamart/auth-service .
-# Push each image to ECR and point its ECS task definition at it.
+# One Dockerfile for all services, pass SERVICE as a build arg
 
 FROM maven:3.9-eclipse-temurin-17 AS build
 ARG SERVICE

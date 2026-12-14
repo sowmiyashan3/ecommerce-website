@@ -25,7 +25,7 @@ public class CartService {
 
     private final CartRepository cartRepository;
     private final CartItemRepository cartItemRepository;
-    /** Talks to product-service; the URL comes from config, not a hard-coded domain. */
+    // Calls product-service
     private final ServiceClient serviceClient;
 
     @Transactional
@@ -122,7 +122,7 @@ public class CartService {
         try {
             product = fetchProduct(item.getProductId());
         } catch (ApiException e) {
-            // Still show the cart if product-service is slow or the product was removed.
+            // Still show the cart if product lookup fails
             log.warn("Could not load product {} for cart: {}", item.getProductId(), e.getMessage());
         }
         return CartItemDTO.builder()

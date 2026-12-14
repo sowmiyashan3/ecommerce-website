@@ -18,13 +18,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-/**
- * Reads the REAL catalogue from product-service over HTTP, so the chatbot talks about
- * products that exist instead of making them up.
- *
- * If product-service is down, every method returns an empty list: the chat still works,
- * it just knows less.
- */
+// Gets real products from product-service (empty list if it's down)
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -32,7 +26,7 @@ public class ProductCatalogClient {
 
     private static final Pattern NON_WORD = Pattern.compile("[^a-z0-9]+");
 
-    /** Words that never help find a product ("show me something under 2000"). */
+    // Filler words we ignore when searching
     private static final Set<String> STOP_WORDS = Set.of(
         "a", "an", "the", "and", "or", "for", "with", "without", "from", "about", "under", "below", "above",
         "over", "less", "more", "than", "cheap", "cheaper", "cheapest", "best", "good", "nice", "new",
@@ -48,10 +42,7 @@ public class ProductCatalogClient {
     private final ServiceClient serviceClient;
     private final ObjectMapper objectMapper;
 
-    /**
-     * RAG step ("retrieval"): find products that match the words in a customer's message,
-     * so they can be put in the system prompt before Claude answers.
-     */
+    // Find products matching the user's message
     public List<CatalogProduct> findRelevant(String message, int limit) {
         List<String> keywords = keywords(message);
         if (keywords.isEmpty()) {
@@ -77,7 +68,7 @@ public class ProductCatalogClient {
         List<CatalogProduct> found = new ArrayList<>();
         if (query != null && !query.isBlank()) {
             found.addAll(search(query.trim(), 30));
-            // "wireless headphones" as one phrase may match nothing; try the single words too.
+            // Try single words if the full phrase finds nothing
             if (found.isEmpty()) {
                 keywords(query).forEach(k -> search(k, 30).stream()
                     .filter(p -> found.stream().noneMatch(f -> f.id().equals(p.id())))
@@ -128,7 +119,7 @@ public class ProductCatalogClient {
         return List.of();
     }
 
-    /** product-service returns a Spring Page: {"content": [ ...products... ], ...}. */
+    // Response is a Spring Page, products are in "content"
     private List<CatalogProduct> readPage(String path) {
         try {
             JsonNode page = serviceClient.get("product", path, JsonNode.class);
@@ -145,11 +136,7 @@ public class ProductCatalogClient {
         }
     }
 
-    /**
-     * "Do you have wireless headphones under 3000?" -> [wireless, headphone].
-     * Drops filler words and numbers, and a plural "s" so "mugs" also finds "Mug".
-     * At most 4 words, so one message never makes more than 4 calls to product-service.
-     */
+    // Pull up to 4 search words out of the message
     static List<String> keywords(String message) {
         if (message == null) {
             return List.of();

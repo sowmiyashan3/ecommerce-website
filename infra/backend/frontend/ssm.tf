@@ -1,6 +1,4 @@
-# Notes for the other pieces, so nobody copies ids by hand:
-#  - the services layer reads /url to set CORS and HTTPS-only cookies
-#  - the frontend deploy workflow reads /bucket and /distribution-id
+# Save values for the services layer and the deploy workflow
 resource "aws_ssm_parameter" "url" {
   name  = "/${var.project}/frontend/url"
   type  = "String"

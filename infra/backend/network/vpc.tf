@@ -1,27 +1,6 @@
-# ---------------------------------------------------------------------------
-# The backend network. Three layers ("tiers") of subnets, copied in 2 AZs:
-#
-#                         Internet
-#                            │
-#                    Internet Gateway
-#                            │
-#   ┌──────────── VPC 10.1.0.0/16 ─────────────────────────────────┐
-#   │        AZ a                          AZ b                    │
-#   │  public  10.1.0.0/24          public  10.1.1.0/24            │  ALB, NAT gateway
-#   │     │ NAT (one, in AZ a, shared by both AZs)                   │
-#   │  app     10.1.10.0/24         app     10.1.11.0/24           │  ECS tasks, Lambdas
-#   │  data    10.1.20.0/24         data    10.1.21.0/24           │  RDS MySQL
-#   └──────────────────────────────────────────────────────────────┘
-#
-# public : has a route to the internet gateway. Only the load balancer and the
-#          NAT gateway live here. Nothing of ours gets a public IP.
-# app    : private. Can call OUT to the internet through NAT (pull images,
-#          call Bedrock, send email), but nobody can call IN.
-# data   : private and isolated. No route to the internet at all, in or out.
-#          The database only ever talks to the app subnets.
-# ---------------------------------------------------------------------------
+# Backend VPC with public, app and data subnets in 2 AZs
 
-# The first two AZs in the region that need no opt-in (e.g. us-east-1a, 1b).
+# First two AZs in the region
 data "aws_availability_zones" "available" {
   state = "available"
 
@@ -46,15 +25,12 @@ locals {
 resource "aws_vpc" "main" {
   cidr_block           = var.vpc_cidr
   enable_dns_support   = true
-  enable_dns_hostnames = true # needed for RDS endpoints, VPC endpoints and Cloud Map names
+  enable_dns_hostnames = true # needed for RDS and Cloud Map names
 
   tags = { Name = "${var.project}-backend-vpc" }
 }
 
-# A new VPC comes with a "default" security group that lets everything in it
-# talk to everything else. Companies empty it, so any resource someone creates
-# without choosing a group gets no access at all. Terraform takes it over here
-# and removes all its rules.
+# Remove all rules from the default security group
 resource "aws_default_security_group" "default" {
   vpc_id = aws_vpc.main.id
   tags   = { Name = "${var.project}-backend-default-unused" }

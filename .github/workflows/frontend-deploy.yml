@@ -1,6 +1,4 @@
-# Builds the React app and puts it in the S3 bucket behind CloudFront (step 7).
-# Runs on every push to main that changes frontend/app, or by hand from the
-# Actions tab (do that once right after applying the `frontend` layer).
+# Build the React app and upload it to S3 behind CloudFront
 name: Frontend (build and deploy)
 
 on:
@@ -12,10 +10,10 @@ on:
   workflow_dispatch:
 
 permissions:
-  id-token: write # for the AWS OIDC login
+  id-token: write # for AWS OIDC login
   contents: read
 
-# If you push twice quickly, finish the first deploy before starting the next.
+# Finish one deploy before starting the next
 concurrency:
   group: frontend-deploy
   cancel-in-progress: false
@@ -25,8 +23,7 @@ env:
   PROJECT: ecommerce
 
 jobs:
-  # ---------- 0. Lint ----------
-  # If ESLint finds a problem, this job fails and the deploy job never starts.
+  # Lint first, deploy only runs if this passes
   lint:
     name: Lint
     runs-on: ubuntu-latest
@@ -65,9 +62,7 @@ jobs:
       - name: Run tests
         run: npm test -- --watchAll=false
 
-      # REACT_APP_* values are baked into the JavaScript at build time.
-      # Empty (the default) = the app calls /api/... on the same address it came
-      # from, which CloudFront sends to the load balancer. Keep it empty.
+      # Keep empty so the app calls /api on the same site
       - name: Build
         run: npm run build
         env:
@@ -93,12 +88,7 @@ jobs:
           echo "distribution_id=$(get distribution-id)" >> "$GITHUB_OUTPUT"
           echo "url=$(get url)" >> "$GITHUB_OUTPUT"
 
-      # Two passes, because the two kinds of file need different caching:
-      #  - static/ files have the content hash in their name (main.3f2a1c.js),
-      #    so browsers and CloudFront may keep them for a year.
-      #  - everything else (index.html, manifest, images) must be re-checked,
-      #    or visitors keep seeing the old app after a deploy.
-      # --delete removes files from older builds.
+      # Hashed static files cache for a year, the rest always gets rechecked
       - name: Upload the build to S3
         env:
           BUCKET: ${{ steps.find.outputs.bucket }}
@@ -108,8 +98,7 @@ jobs:
           aws s3 sync build "s3://$BUCKET" --delete --exclude "static/*" \
             --cache-control "no-cache"
 
-      # CloudFront may still hold the old index.html at its edges; tell it to
-      # forget everything (the first 1,000 paths a month are free).
+      # Clear the CloudFront cache so users get the new version
       - name: Clear the CloudFront cache
         run: |
           ID=$(aws cloudfront create-invalidation --distribution-id "${{ steps.find.outputs.distribution_id }}" \

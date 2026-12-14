@@ -8,7 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 
-/** Lowers stock for the items in a placed order, exactly once per order. */
+// Lower stock for an order, only once
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -17,7 +17,7 @@ public class StockUpdateService {
     private final ProductRepository productRepository;
     private final ProcessedOrderRepository processedOrders;
 
-    /** @return false if this order was already applied (a duplicate message). */
+    // Returns false if this order was already done
     @Transactional
     public boolean applyOrder(OrderPlacedEvent event) {
         if (event.orderId() == null || event.items() == null) {
@@ -36,7 +36,7 @@ public class StockUpdateService {
                 log.warn("Order {}: product {} not found or has no stock count", event.orderId(), item.productId());
             }
         }
-        // Same transaction as the stock changes: either both are saved or neither is.
+        // Same transaction as the stock update
         processedOrders.save(new ProcessedOrder(event.orderId(), Instant.now()));
         log.info("Lowered stock for order {} ({} lines)", event.orderId(), event.items().size());
         return true;

@@ -1,5 +1,4 @@
-# Printed after `terraform apply`. You'll paste these into GitHub and into
-# infra/frontend/backend.tf in the next steps.
+# Shown after apply
 
 output "state_bucket" {
   value = aws_s3_bucket.tfstate.bucket

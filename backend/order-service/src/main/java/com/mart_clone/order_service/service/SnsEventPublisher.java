@@ -12,14 +12,7 @@ import software.amazon.awssdk.services.sns.model.PublishRequest;
 
 import java.util.Map;
 
-/**
- * Publishes "order placed" to an SNS topic.
- *
- * SNS vs SQS in one sentence: a queue has ONE reader, a topic copies each message to MANY
- * subscribers. order-service publishes once and doesn't need to know who listens; today
- * the subscribers are an email queue (order confirmation) and a stock-updates queue
- * (product-service). Adding a third, e.g. analytics, needs no change here.
- */
+// Publishes order placed to the SNS topic
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -48,7 +41,7 @@ public class SnsEventPublisher implements EventPublisher {
             String id = snsClient.publish(request.build()).messageId();
             log.info("Published OrderPlaced event {} to SNS", id);
         } catch (Exception e) {
-            // The order is already saved; don't fail the user's checkout because of SNS.
+            // Order is already saved, so don't fail checkout
             log.error("Failed to publish OrderPlaced event to SNS", e);
         }
     }

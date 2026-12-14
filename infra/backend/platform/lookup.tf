@@ -15,7 +15,7 @@ data "aws_subnets" "public" {
   tags = { Tier = "public" }
 }
 
-# The database from step 2: we need its password secret's ARN so ECS may read it.
+# DB password secret from step 2
 data "aws_db_instance" "mysql" {
   db_instance_identifier = "${var.project}-mysql"
 }

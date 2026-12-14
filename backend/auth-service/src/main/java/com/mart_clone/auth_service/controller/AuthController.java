@@ -20,17 +20,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.Duration;
 
-/**
- * Served under /api/auth (see server.servlet.context-path).
- *
- * Login flow:
- *  1. POST /login (or /register) returns a short-lived access token in the body and
- *     sets a long-lived refresh token as an HttpOnly cookie.
- *  2. The frontend keeps the access token in memory and sends it as "Authorization: Bearer".
- *  3. When it expires (or the page reloads), the frontend calls POST /refresh; the
- *     browser sends the cookie and gets a new access token (and a new cookie).
- *  4. POST /logout revokes the refresh token and clears the cookie.
- */
+// Login, register, refresh and logout endpoints
 @RestController
 @RequiredArgsConstructor
 public class AuthController {
@@ -68,7 +58,7 @@ public class AuthController {
         return authService.getUser(CurrentUser.id());
     }
 
-    /** Used by user-service (with the caller's token forwarded). Users can only read themselves. */
+    // Used by user-service, users can only read themselves
     @GetMapping("/user/{userId}")
     public UserDTO getUser(@PathVariable Long userId) {
         CurrentUser.requireSelf(userId);

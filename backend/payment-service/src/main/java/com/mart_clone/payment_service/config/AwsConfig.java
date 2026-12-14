@@ -7,7 +7,7 @@ import org.springframework.context.annotation.Configuration;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.sqs.SqsClient;
 
-/** Only created when AWS_ENABLED=true. Credentials come from the ECS task role. */
+// AWS clients, only when AWS_ENABLED=true
 @Configuration
 @ConditionalOnProperty(name = "app.aws.enabled", havingValue = "true")
 public class AwsConfig {

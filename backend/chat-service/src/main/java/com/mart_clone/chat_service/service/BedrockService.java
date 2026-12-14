@@ -35,16 +35,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/**
- * Talks to a model on Amazon Bedrock (Claude, or Amazon Nova, or any model with tool use)
- * through the Converse API. Two things make the answers use the REAL catalogue:
- *
- *  1. Retrieval: before asking Claude, we search product-service for products matching the
- *     customer's words and list them in the system prompt.
- *  2. Tool use: Claude can also call searchProducts / getOrderStatus (see {@link ChatTools})
- *     whenever it needs more data. We run the tool, send the result back, and loop until
- *     Claude gives a final answer (at most {@value #MAX_TOOL_ROUNDS} rounds).
- */
+// Calls the Bedrock model with product search and tool use
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -65,18 +56,18 @@ public class BedrockService {
     @Value("${app.bedrock.max-tokens:4096}")
     private int maxTokens;
 
-    /** Optional. Newer Claude models reject temperature, so it is only sent when you set it. */
+    // Only sent if set
     @Value("${app.bedrock.temperature:}")
     private String temperature;
 
-    /** Optional: low, medium or high. Only for models that support "effort"; leave empty otherwise. */
+    // Optional effort setting (low, medium, high)
     @Value("${app.bedrock.effort:}")
     private String effort;
 
     private volatile List<String> cachedCategories = List.of();
     private volatile Instant categoriesLoadedAt = Instant.EPOCH;
 
-    /** Claude's answer plus the products it talked about (shown as cards in the chat window). */
+    // Answer text plus the products it mentioned
     public record Reply(String text, List<CatalogProduct> products) {
     }
 
@@ -98,9 +89,7 @@ public class BedrockService {
                 }
 
                 if (stopReason == StopReason.TOOL_USE) {
-                    // The model asked for data. Keep its message EXACTLY as it was (it can include
-                    // reasoning blocks that must come back unchanged), then answer every tool call
-                    // in ONE user message.
+                    // Keep the model's message as is and answer all tool calls together
                     messages.add(answer);
                     List<ContentBlock> results = new ArrayList<>();
                     for (ContentBlock block : answer.content()) {
@@ -139,10 +128,7 @@ public class BedrockService {
         }
     }
 
-    /**
-     * One call to Bedrock's Converse API. Converse is the same for every model on Bedrock
-     * (Claude, Amazon Nova, ...), so switching models is only a change of BEDROCK_MODEL_ID.
-     */
+    // One Converse API call (works for any Bedrock model)
     private ConverseResponse converse(String systemPrompt, List<Message> messages) {
         InferenceConfiguration.Builder inference = InferenceConfiguration.builder().maxTokens(maxTokens);
         if (!temperature.isBlank()) {
@@ -175,7 +161,7 @@ public class BedrockService {
         return ToolConfiguration.builder().tools(specs).build();
     }
 
-    /** The answer can have several blocks (reasoning, text, ...). Join the text ones. */
+    // Join the text blocks of the answer
     private static String textOf(Message message) {
         StringBuilder text = new StringBuilder();
         for (ContentBlock block : message.content()) {
@@ -186,7 +172,7 @@ public class BedrockService {
         return text.toString().trim();
     }
 
-    /** Products whose name appears in Claude's answer, so the chat can show them as clickable cards. */
+    // Products whose name shows up in the answer
     private static List<CatalogProduct> mentioned(String answer, List<CatalogProduct> candidates) {
         String lower = answer.toLowerCase(Locale.ROOT);
         Map<Long, CatalogProduct> unique = new LinkedHashMap<>();
@@ -244,7 +230,7 @@ public class BedrockService {
         return cachedCategories;
     }
 
-    /** The model needs user/assistant turns to alternate, starting with a user turn. */
+    // Turns must alternate and start with the user
     private List<Message> buildMessages(String userMessage, List<Map<String, String>> history) {
         List<Message> messages = new ArrayList<>();
         String lastRole = null;
@@ -260,8 +246,7 @@ public class BedrockService {
             messages.add(text("assistant".equals(role) ? ConversationRole.ASSISTANT : ConversationRole.USER, content));
             lastRole = role;
         }
-        // ChatService saved the new message before loading history, so it is usually the last
-        // entry already. Replace it rather than sending two user turns in a row.
+        // Replace the last user message instead of adding a second one
         if ("user".equals(lastRole)) {
             messages.remove(messages.size() - 1);
         }

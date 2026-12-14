@@ -77,8 +77,7 @@ def handler(event, context):
             )
             log.info("Sent confirmation for order %s", order["orderId"])
         except Exception:
-            # Report only this message as failed: SQS retries it, and after 5 tries it moves
-            # to the dead-letter queue. The other messages in the batch are done.
+            # Only retry this message, the rest are done
             log.exception("Could not send email for message %s", record.get("messageId"))
             failures.append({"itemIdentifier": record["messageId"]})
     return {"batchItemFailures": failures}

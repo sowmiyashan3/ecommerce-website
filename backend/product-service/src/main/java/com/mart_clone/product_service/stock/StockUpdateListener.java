@@ -13,17 +13,7 @@ import software.amazon.awssdk.services.sqs.model.DeleteMessageRequest;
 import software.amazon.awssdk.services.sqs.model.Message;
 import software.amazon.awssdk.services.sqs.model.ReceiveMessageRequest;
 
-/**
- * Reads "order placed" messages from the stock-updates SQS queue and lowers the stock.
- *
- * The flow: order-service publishes ONE message to the SNS topic "order-placed".
- * SNS copies it into every queue subscribed to the topic (fan-out). This service owns the
- * stock-updates queue; the email Lambda owns another one. Each reader works at its own
- * pace and a failure in one never affects the other.
- *
- * Only runs when AWS_ENABLED=true and STOCK_UPDATES_QUEUE_URL is set. Locally (no AWS)
- * nothing is read and stock does not change.
- */
+// Reads order placed messages from SQS and lowers stock
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -37,10 +27,7 @@ public class StockUpdateListener {
     @Value("${app.aws.sqs.stock-updates-queue-url}")
     private String queueUrl;
 
-    /**
-     * Long polling: waits up to 20 seconds for messages, so an idle queue costs almost
-     * nothing. Runs again 1 second after each poll finishes.
-     */
+    // Long poll the queue every second
     @Scheduled(fixedDelay = 1000)
     public void poll() {
         try {
@@ -59,8 +46,7 @@ public class StockUpdateListener {
     void handle(Message message) {
         try {
             stockUpdateService.applyOrder(objectMapper.treeToValue(unwrap(message.body()), OrderPlacedEvent.class));
-            // Only delete after it worked. If we crash before this line, SQS shows the message
-            // again later; after 5 failed tries it moves to the dead-letter queue to inspect.
+            // Delete only after it worked
             sqsClient.deleteMessage(DeleteMessageRequest.builder()
                 .queueUrl(queueUrl)
                 .receiptHandle(message.receiptHandle())
@@ -70,11 +56,7 @@ public class StockUpdateListener {
         }
     }
 
-    /**
-     * With "raw message delivery" (set in Terraform) the body IS the event. Without it SNS
-     * wraps the event: {"Type": "Notification", "Message": "<event as a string>", ...}.
-     * Handle both so a settings change can't break stock updates.
-     */
+    // Handle both raw and SNS wrapped messages
     JsonNode unwrap(String body) throws Exception {
         JsonNode node = objectMapper.readTree(body);
         if ("Notification".equals(node.path("Type").asText()) && node.has("Message")) {

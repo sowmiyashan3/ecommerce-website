@@ -15,20 +15,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.util.function.Function;
 
-/**
- * How services talk to each other synchronously (the answer to "how do I send info
- * from one service to another").
- *
- * <ul>
- *   <li>Calls go over HTTP to the other service's URL from {@link ServicesProperties}.</li>
- *   <li>The caller's "Authorization: Bearer ..." header is forwarded, so the other
- *       service sees the same logged-in user and runs its own checks.</li>
- *   <li>Errors from the other service become an {@link ApiException} with the same status.</li>
- * </ul>
- *
- * Use events (SQS) instead when the caller doesn't need an answer right away,
- * e.g. "order created" or "payment completed".
- */
+// HTTP client for calling other services (forwards the user's token)
 @Slf4j
 public class ServiceClient {
 
@@ -61,7 +48,7 @@ public class ServiceClient {
         return call(service, path, spec -> spec.post().uri(url(service, path)).body(body), type);
     }
 
-    /** Calls an /internal/ endpoint of another service, proving who we are with the internal key. */
+    // Call another service's /internal/ endpoint
     public <T> T postInternal(String service, String path, Object body, Class<T> type) {
         String key = properties.getInternalApiKey();
         if (key == null || key.isBlank()) {

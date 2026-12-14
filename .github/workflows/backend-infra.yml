@@ -1,15 +1,4 @@
-# Runs Terraform for one layer of the backend (infra/backend/<layer>).
-# Manual only: Actions tab > "Backend infrastructure (Terraform)" > Run workflow,
-# then pick the layer and what to do. Nothing runs on push, so the backend
-# never gets created (and starts costing money) by accident.
-#
-#   plan    : show what would change. Changes nothing. Always safe.
-#   apply   : plan, then make the changes.
-#   destroy : delete everything in that layer. You must type the layer's name
-#             in "confirm" as well, so a mis-click can't wipe it.
-#
-# "services" is normally deployed by backend-deploy.yml, which builds the
-# images first. Use this workflow for its plan, or to destroy it.
+# Run Terraform for one backend layer (manual only)
 name: Backend infrastructure (Terraform)
 
 on:
@@ -42,18 +31,16 @@ permissions:
   id-token: write
   contents: read
 
-# One run per layer at a time. A second run waits instead of fighting over the state lock.
+# One run per layer at a time
 concurrency:
   group: terraform-backend-${{ inputs.layer }}
   cancel-in-progress: false
 
 env:
   AWS_REGION: ${{ vars.AWS_REGION || secrets.AWS_REGION || 'us-east-1' }}
-  # Chatbot model (GitHub repo variable). Unset = the default in
-  # infra/backend/services/aws_access.tf.
+  # Chatbot model from repo variable (default is in aws_access.tf)
   TF_VAR_bedrock_model_id: ${{ vars.BEDROCK_MODEL_ID }}
-  # Only the events layer uses these (layers ignore variables they don't declare).
-  # Secrets, so your email address never shows in the public logs.
+  # Only the events layer uses these
   TF_VAR_sender_email: ${{ secrets.SES_SENDER_EMAIL }}
   TF_VAR_admin_alert_email: ${{ secrets.ADMIN_ALERT_EMAIL }}
 

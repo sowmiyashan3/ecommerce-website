@@ -19,7 +19,7 @@
   }
 }
 
-/* Reusable building blocks. Use these instead of repeating long class lists. */
+/* Reusable classes */
 @layer components {
   .page-container {
     @apply mx-auto w-full max-w-[2000px] px-4 sm:px-6 lg:px-10 2xl:px-16;

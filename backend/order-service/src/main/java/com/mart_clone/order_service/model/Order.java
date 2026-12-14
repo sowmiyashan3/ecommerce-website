@@ -39,7 +39,7 @@ public class Order {
     @Column(name = "shipping_address_id")
     private Long shippingAddressId;
 
-    /** Copy of the address at the time of the order, so later edits don't change old orders. */
+    // Copy of the address when the order was placed
     @Embedded
     private ShippingAddress shippingAddress;
 

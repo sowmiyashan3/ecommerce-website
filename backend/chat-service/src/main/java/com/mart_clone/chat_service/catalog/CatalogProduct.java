@@ -4,10 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import java.math.BigDecimal;
 
-/**
- * The product fields the chatbot needs, read from product-service's ProductDTO.
- * Unknown fields are ignored, so product-service can add fields without breaking chat.
- */
+// Product fields the chatbot needs
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record CatalogProduct(Long id, String name, String description, String brand, BigDecimal price,
                              BigDecimal originalPrice, String category, BigDecimal rating,

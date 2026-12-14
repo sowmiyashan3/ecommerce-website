@@ -1,9 +1,8 @@
-# All settings come from environment variables so nothing secret lives in git (issue 2, 10).
-# See backend/.env.example for the full list.
+# All settings come from env vars (see .env.example)
 server:
   port: ${SERVER_PORT:8081}
   servlet:
-    context-path: /api/auth   # ALB rule: /api/auth/* -> auth-service. Health check: /api/auth/health
+    context-path: /api/auth   # health check: /api/auth/health
   forward-headers-strategy: framework
   tomcat:
     redirect-context-root: false   # so POST /api/products is not redirected to /api/products/

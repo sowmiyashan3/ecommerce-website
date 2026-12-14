@@ -6,10 +6,7 @@ import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.Instant;
 
-/**
- * A long-lived "stay logged in" token. Only a SHA-256 hash is stored, so a database
- * leak does not leak usable tokens. Each token can be used once (it is rotated).
- */
+// Refresh token, only the hash is saved
 @Entity
 @Table(name = "refresh_tokens", indexes = @Index(name = "idx_refresh_user", columnList = "user_id"))
 @Getter

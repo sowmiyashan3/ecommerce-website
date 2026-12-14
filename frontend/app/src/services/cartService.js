@@ -2,11 +2,7 @@
 import api from './api';
 
 export const cartService = {
-  /**
-   * Get user's cart
-   * @param {number} userId - User ID
-   * @returns {Promise} Cart data
-   */
+  // Get user's cart
   async getCart(userId) {
     try {
       const response = await api.get(`/api/cart/${userId}`);
@@ -16,13 +12,7 @@ export const cartService = {
     }
   },
 
-  /**
-   * Add item to cart
-   * @param {number} userId - User ID
-   * @param {number} productId - Product ID
-   * @param {number} quantity - Quantity to add
-   * @returns {Promise} Updated cart
-   */
+  // Add item to cart
   async addToCart(userId, productId, quantity = 1) {
     try {
       const response = await api.post(`/api/cart/${userId}/items`, {
@@ -35,13 +25,7 @@ export const cartService = {
     }
   },
 
-  /**
-   * Update cart item quantity
-   * @param {number} userId - User ID
-   * @param {number} itemId - Cart item ID
-   * @param {number} quantity - New quantity
-   * @returns {Promise} Updated cart
-   */
+  // Update item quantity
   async updateCartItem(userId, itemId, quantity) {
     try {
       const response = await api.put(
@@ -55,12 +39,7 @@ export const cartService = {
     }
   },
 
-  /**
-   * Remove item from cart
-   * @param {number} userId - User ID
-   * @param {number} itemId - Cart item ID
-   * @returns {Promise} Success confirmation
-   */
+  // Remove item from cart
   async removeCartItem(userId, itemId) {
     try {
       const response = await api.delete(`/api/cart/${userId}/items/${itemId}`);
@@ -70,11 +49,7 @@ export const cartService = {
     }
   },
 
-  /**
-   * Clear entire cart
-   * @param {number} userId - User ID
-   * @returns {Promise} Success confirmation
-   */
+  // Clear cart
   async clearCart(userId) {
     try {
       const response = await api.delete(`/api/cart/${userId}/clear`);

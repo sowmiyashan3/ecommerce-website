@@ -10,12 +10,7 @@ import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 
-/**
- * Remembers which orders have already lowered the stock.
- *
- * SQS delivers every message AT LEAST once, so the same "order placed" message can arrive
- * twice. Without this table the stock would go down twice for one order.
- */
+// Orders already applied, so duplicates don't lower stock twice
 @Entity
 @Table(name = "stock_processed_orders")
 @Getter

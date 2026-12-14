@@ -35,10 +35,7 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
               "ORDER BY (p.originalPrice - p.price) DESC")
        List<Product> findTopDeals(Pageable pageable);
 
-       /**
-        * Takes {@code quantity} off the stock in ONE SQL statement, so two orders processed at
-        * the same time can't both read "5" and both write "4". Never goes below 0.
-        */
+       // Lower stock in one query so it's safe, never below 0
        @Modifying
        @Query(value = "UPDATE products SET stock_quantity = CASE WHEN stock_quantity >= :quantity "
               + "THEN stock_quantity - :quantity ELSE 0 END WHERE id = :id AND stock_quantity IS NOT NULL",

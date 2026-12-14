@@ -9,7 +9,7 @@ import org.springframework.stereotype.Service;
 import software.amazon.awssdk.services.sqs.SqsClient;
 import software.amazon.awssdk.services.sqs.model.SendMessageRequest;
 
-/** Sends PaymentCompleted to SQS when AWS is enabled; otherwise just logs it. */
+// Sends PaymentCompleted to SQS, or just logs it
 @Slf4j
 @Service
 @RequiredArgsConstructor

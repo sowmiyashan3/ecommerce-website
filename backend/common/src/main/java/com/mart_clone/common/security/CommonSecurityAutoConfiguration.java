@@ -23,10 +23,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import java.io.IOException;
 import java.util.List;
 
-/**
- * The one security setup every service uses, so JWT checks behave the same
- * everywhere (issue 3). Services only list their public paths in application.yml.
- */
+// Shared security setup for all services
 @AutoConfiguration
 @EnableWebSecurity
 @EnableMethodSecurity

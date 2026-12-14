@@ -6,11 +6,7 @@ import com.mart_clone.common.web.ApiException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/**
- * Reads the customer's orders from order-service. ServiceClient forwards the customer's
- * own login token, so order-service only ever returns THEIR orders: the chatbot cannot
- * be talked into showing someone else's order.
- */
+// Gets the user's own orders from order-service
 @Component
 @RequiredArgsConstructor
 public class OrderLookupClient {

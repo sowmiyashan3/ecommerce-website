@@ -2,11 +2,7 @@
 import api from './api';
 
 export const paymentService = {
-  /**
-   * Process payment
-   * @param {Object} paymentData - Payment data
-   * @returns {Promise} Payment result
-   */
+  // Process payment
   async processPayment(paymentData) {
     try {
       const response = await api.post('/api/payments/process', paymentData);
@@ -16,11 +12,7 @@ export const paymentService = {
     }
   },
 
-  /**
-   * Get payment by order ID
-   * @param {number} orderId - Order ID
-   * @returns {Promise} Payment details
-   */
+  // Get payment by order ID
   async getPaymentByOrderId(orderId) {
     try {
       const response = await api.get(`/api/payments/order/${orderId}`);

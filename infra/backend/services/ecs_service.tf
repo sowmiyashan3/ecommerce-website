@@ -1,22 +1,13 @@
-# ---------------------------------------------------------------------------
-# For EACH service in services.tf:
-#
-#   log group ─┐
-#   task role ─┼─▶ task definition ─▶ ECS service ─▶ tasks in app subnets
-#              │   (image, env, secrets)    │  └─▶ registers in Cloud Map
-#              │                            ▼
-#   load balancer rule /api/x/* ──▶ target group (health check /api/x/health)
-# ---------------------------------------------------------------------------
+# Logs, role, task definition, target group and ECS service for each service
 
-# --- logs --------------------------------------------------------------------
-# Everything a container prints ends up here. 3 days is plenty for a test.
+# Logs (kept 3 days)
 resource "aws_cloudwatch_log_group" "service" {
   for_each          = local.services
   name              = "/ecs/${var.project}/${each.key}"
   retention_in_days = 3
 }
 
-# --- task role: what the CODE inside the container may do in AWS ------------
+# Task role
 data "aws_iam_policy_document" "ecs_tasks_assume" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -33,8 +24,7 @@ resource "aws_iam_role" "task" {
   assume_role_policy = data.aws_iam_policy_document.ecs_tasks_assume.json
 }
 
-# ECS Exec: lets you open a shell inside a running task for debugging
-# (aws ecs execute-command ...). Services that use AWS get more in aws_access.tf.
+# ECS Exec for debugging
 data "aws_iam_policy_document" "ecs_exec" {
   statement {
     actions = [
@@ -52,7 +42,7 @@ resource "aws_iam_role_policy" "ecs_exec" {
   policy   = data.aws_iam_policy_document.ecs_exec.json
 }
 
-# --- task definition: the "recipe" for one container ------------------------
+# Task definition
 resource "aws_ecs_task_definition" "service" {
   for_each = local.services
 
@@ -83,20 +73,15 @@ resource "aws_ecs_task_definition" "service" {
       CORS_ALLOWED_ORIGINS = local.cors_allowed_origins
       COOKIE_SECURE        = tostring(local.cookie_secure)
       ADMIN_EMAILS         = var.admin_emails
-      AWS_ENABLED          = "false" # order + product switch it on in aws_access.tf
+      AWS_ENABLED          = "false" # turned on in aws_access.tf
       AWS_REGION           = var.region
-      # Small database connection pools. The db.t4g.micro allows only ~60
-      # connections in total, and Spring's default is 10 per task: 5 services,
-      # doubled while a rolling deploy runs old and new tasks side by side,
-      # ran it out ("Too many connections"). 4 each is plenty for this traffic.
+      # Small DB pools so we don't hit the connection limit
       SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE = "4"
       SPRING_DATASOURCE_HIKARI_MINIMUMIDLE     = "1"
       }, lookup(local.aws_env, each.key, {})) : { name = k, value = v }
     ]
 
-    # Secrets: ECS reads them from Secrets Manager at start-up and passes them
-    # as env variables. They never appear in the task definition itself.
-    # "<arn>:password::" = just the "password" field of the RDS JSON secret.
+    # Secrets from Secrets Manager
     secrets = [
       { name = "JWT_SECRET", valueFrom = data.aws_secretsmanager_secret.jwt.arn },
       { name = "INTERNAL_API_KEY", valueFrom = data.aws_secretsmanager_secret.internal_api_key.arn },
@@ -115,7 +100,7 @@ resource "aws_ecs_task_definition" "service" {
   }])
 }
 
-# --- load balancer: target group + path rule --------------------------------
+# Target group and path rule
 resource "aws_lb_target_group" "service" {
   for_each = local.services
 
@@ -125,8 +110,7 @@ resource "aws_lb_target_group" "service" {
   vpc_id      = data.aws_vpc.backend.id
   target_type = "ip" # Fargate tasks are registered by their private IP
 
-  # The ALB calls this every 15 s. 2 OKs in a row = healthy, 3 failures = it
-  # stops sending traffic there and ECS replaces the task.
+  # Health check every 15s
   health_check {
     path                = "${each.value.path}/health"
     matcher             = "200"
@@ -156,7 +140,7 @@ resource "aws_lb_listener_rule" "service" {
   }
 }
 
-# --- Cloud Map: <service>.ecommerce.local -> the tasks' private IPs ----------
+# Cloud Map name
 resource "aws_service_discovery_service" "service" {
   for_each = local.services
   name     = each.key
@@ -173,7 +157,7 @@ resource "aws_service_discovery_service" "service" {
   force_destroy = true # remove leftover instances on destroy
 }
 
-# --- the ECS service: keeps N healthy copies running, wires it all up -------
+# ECS service
 resource "aws_ecs_service" "service" {
   for_each = local.services
 
@@ -205,23 +189,20 @@ resource "aws_ecs_service" "service" {
     registry_arn = aws_service_discovery_service.service[each.key].arn
   }
 
-  # Spring Boot takes ~1-2 minutes to start on half a vCPU (product-service
-  # also loads the 50 sample products). Don't judge health before that.
+  # Give Spring time to start
   health_check_grace_period_seconds = 180
 
-  # Rolling deploy: start the new task, wait until healthy, then stop the old.
+  # Rolling deploy
   deployment_minimum_healthy_percent = 100
   deployment_maximum_percent         = 200
 
-  # If the new version never gets healthy, stop trying and roll back to the
-  # last version that worked.
+  # Roll back if the new version never gets healthy
   deployment_circuit_breaker {
     enable   = true
     rollback = true
   }
 
-  # Make `terraform apply` (and the deploy workflow) wait until the new tasks
-  # are actually healthy, so a broken deploy shows up as a failed run.
+  # Wait until the new tasks are healthy
   wait_for_steady_state = true
 
   depends_on = [aws_lb_listener_rule.service]

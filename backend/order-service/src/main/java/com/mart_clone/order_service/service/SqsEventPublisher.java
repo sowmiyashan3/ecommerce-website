@@ -9,7 +9,7 @@ import org.springframework.stereotype.Service;
 import software.amazon.awssdk.services.sqs.SqsClient;
 import software.amazon.awssdk.services.sqs.model.SendMessageRequest;
 
-/** Sends the event to ONE SQS queue. Used only when no SNS topic is configured. */
+// Sends the event to one SQS queue (when there's no SNS topic)
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -34,7 +34,7 @@ public class SqsEventPublisher implements EventPublisher {
             String id = sqsClient.sendMessage(request.build()).messageId();
             log.info("Published OrderCreated event {}", id);
         } catch (Exception e) {
-            // The order is already saved; don't fail the user's checkout because of the queue.
+            // Order is already saved, so don't fail checkout
             log.error("Failed to publish OrderCreated event", e);
         }
     }

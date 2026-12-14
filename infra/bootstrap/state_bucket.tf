@@ -1,10 +1,4 @@
-# ---------------------------------------------------------------------------
-# 1. The S3 bucket that stores Terraform state for the other stacks.
-#
-# "State" is Terraform's memory: a JSON file mapping each resource in your code
-# to the real thing in AWS (e.g. aws_instance.web -> i-0abc123). Keeping it in
-# S3 instead of on your laptop means GitHub Actions and you see the same state.
-# ---------------------------------------------------------------------------
+# S3 bucket for Terraform state
 
 # Looks up your 12-digit account id, so the bucket name is globally unique.
 data "aws_caller_identity" "current" {}
@@ -18,7 +12,7 @@ resource "aws_s3_bucket" "tfstate" {
   }
 }
 
-# Versioning keeps every old copy of the state, so a bad apply can be undone.
+# Keep old versions of the state
 resource "aws_s3_bucket_versioning" "tfstate" {
   bucket = aws_s3_bucket.tfstate.id
   versioning_configuration {

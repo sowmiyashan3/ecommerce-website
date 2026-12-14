@@ -1,7 +1,7 @@
 server:
   port: ${SERVER_PORT:8083}
   servlet:
-    context-path: /api/products   # ALB rule: /api/products/* -> product-service. Health check: /api/products/health
+    context-path: /api/products   # health check: /api/products/health
   forward-headers-strategy: framework
   tomcat:
     redirect-context-root: false   # so POST /api/products is not redirected to /api/products/
@@ -27,8 +27,7 @@ app:
     enabled: ${AWS_ENABLED:false}
     region: ${AWS_REGION:us-east-1}
     sqs:
-      # The SQS queue subscribed to the order-placed SNS topic (Terraform output stock_updates_queue_url).
-      # Empty = don't read it.
+      # Stock updates queue, empty means off
       stock-updates-queue-url: ${STOCK_UPDATES_QUEUE_URL:}
   security:
     public-get-paths: /all,/categories,/category/**,/search,/deals,/{id:\d+}

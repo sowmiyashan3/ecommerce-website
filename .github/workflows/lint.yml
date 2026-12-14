@@ -1,6 +1,4 @@
-# Lints pull requests and pushes to branches other than main.
-# (main is linted by the frontend deploy workflow, as the first job.)
-# This is the second place that reuses .github/actions/eslint.
+# Lint PRs and non-main branches (main is linted in frontend deploy)
 name: Frontend (lint)
 
 on:

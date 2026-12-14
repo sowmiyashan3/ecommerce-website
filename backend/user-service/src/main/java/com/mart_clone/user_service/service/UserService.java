@@ -19,10 +19,7 @@ public class UserService {
     private final UserAddressRepository addressRepository;
     private final ServiceClient serviceClient;
 
-    /**
-     * Name and email live in auth-service, addresses live here. We ask auth-service
-     * over HTTP (forwarding the user's token) and combine the two.
-     */
+    // Get name and email from auth-service and add the addresses
     public UserProfileDTO getUserProfile(Long userId) {
         UserProfileDTO profile = serviceClient.get("auth", "/user/" + userId, UserProfileDTO.class);
         if (profile == null) {

@@ -13,7 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
-/** Served under /api/cart. Every endpoint checks the userId belongs to the caller (issue 11). */
+// Cart endpoints, users can only see their own cart
 @RestController
 @Validated
 @RequiredArgsConstructor

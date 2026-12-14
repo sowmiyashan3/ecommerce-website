@@ -1,10 +1,6 @@
 import React from 'react';
 
-/**
- * If any page throws while rendering, React unmounts the whole app and the
- * screen goes blank. This catches the error and shows a friendly message
- * instead, with a way to recover.
- */
+// Shows a friendly error instead of a blank page
 export default class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);

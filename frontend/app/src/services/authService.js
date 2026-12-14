@@ -35,7 +35,7 @@ export const authService = {
     }
   },
 
-  /** Uses the refresh cookie to get a new access token. Returns the user, or null if not logged in. */
+  // Get a new access token using the refresh cookie
   async restoreSession() {
     try {
       const data = await refreshAccessToken();

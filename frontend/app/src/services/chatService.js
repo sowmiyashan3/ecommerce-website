@@ -2,11 +2,7 @@
 import api from './api';
 
 export const chatService = {
-  /**
-   * Send a chat message
-   * @param {Object} messageData - Message data
-   * @returns {Promise} Chat response
-   */
+  // Send a chat message
   async sendMessage(messageData) {
     try {
       const response = await api.post('/api/chat/message', messageData);
@@ -16,13 +12,7 @@ export const chatService = {
     }
   },
 
-  /**
-   * Get conversation history
-   * @param {number|null} userId - User ID (null for guests)
-   * @param {string|null} guestId - Guest ID (null for logged-in users)
-   * @param {string} sessionId - Session ID
-   * @returns {Promise} Conversation history
-   */
+  // Get conversation history
   async getConversation(userId, guestId, sessionId) {
     try {
       const params = { sessionId };
@@ -36,11 +26,7 @@ export const chatService = {
     }
   },
 
-  /**
-   * Get all user conversations (only for logged-in users)
-   * @param {number} userId - User ID
-   * @returns {Promise} List of conversations
-   */
+  // Get all conversations (logged in users only)
   async getUserConversations(userId) {
     try {
       const response = await api.get(`/api/chat/conversations/${userId}`);
@@ -50,13 +36,7 @@ export const chatService = {
     }
   },
 
-  /**
-   * Delete a conversation
-   * @param {number|null} userId - User ID (null for guests)
-   * @param {string|null} guestId - Guest ID (null for logged-in users)
-   * @param {string} sessionId - Session ID
-   * @returns {Promise} Success confirmation
-   */
+  // Delete a conversation
   async deleteConversation(userId, guestId, sessionId) {
     try {
       const params = { sessionId };

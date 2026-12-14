@@ -1,20 +1,9 @@
 import axios from 'axios';
 
-/**
- * Where the API lives.
- *  - Local dev: leave REACT_APP_API_URL empty. `npm start` proxies /api/* to the
- *    services on localhost (see src/setupProxy.js).
- *  - Production: set REACT_APP_API_URL at build time, e.g. https://internal.thangamart.co.in
- *    (the ALB that routes /api/auth, /api/products, ... to each ECS service).
- */
+// API base URL, empty means same site
 export const API_BASE_URL = (process.env.REACT_APP_API_URL || '').replace(/\/$/, '');
 
-/**
- * The access token is kept in memory only (not localStorage), so a malicious script
- * cannot steal a long-lived login. The refresh token lives in an HttpOnly cookie
- * that only the auth service can read; on page load we call /api/auth/refresh to
- * get a fresh access token.
- */
+// Access token stays in memory, refresh token is in a cookie
 let accessToken = null;
 
 export const setAccessToken = (token) => {
@@ -37,12 +26,7 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-/**
- * A real API reply is JSON. If we get an HTML page instead, the request never
- * reached the backend: the web server answered with the React app's index.html
- * (e.g. the backend isn't deployed yet). Treat that as "service unavailable"
- * instead of handing a string of HTML to code that expects an object or array.
- */
+// If we get HTML instead of JSON, the backend isn't reachable
 const isHtmlResponse = (response) => {
   const type = String(response?.headers?.['content-type'] || '');
   return type.includes('text/html') || (typeof response?.data === 'string' && response.data.trimStart().startsWith('<'));

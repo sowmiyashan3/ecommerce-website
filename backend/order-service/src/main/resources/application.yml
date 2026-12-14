@@ -1,7 +1,7 @@
 server:
   port: ${SERVER_PORT:8085}
   servlet:
-    context-path: /api/orders   # ALB rule: /api/orders/* -> order-service. Health check: /api/orders/health
+    context-path: /api/orders   # health check: /api/orders/health
   forward-headers-strategy: framework
   tomcat:
     redirect-context-root: false   # so POST /api/products is not redirected to /api/products/
@@ -30,7 +30,7 @@ app:
     enabled: ${AWS_ENABLED:false}
     region: ${AWS_REGION:us-east-1}
     sns:
-      # Terraform output order_placed_topic_arn. When set, events go to SNS (fan-out).
+      # SNS topic for order events
       order-placed-topic-arn: ${ORDER_PLACED_TOPIC_ARN:}
     sqs:
       # Older single-queue setup, used only when the SNS topic above is empty.
@@ -38,7 +38,7 @@ app:
     dynamodb:
       order-status-table: ${ORDER_STATUS_TABLE:OrderStatus}
   security:
-    public-paths: /internal/**   # checked with INTERNAL_API_KEY instead of a user token
+    public-paths: /internal/**   # uses the internal API key
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
 
 management:

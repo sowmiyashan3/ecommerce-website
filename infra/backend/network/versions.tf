@@ -8,10 +8,7 @@ terraform {
     }
   }
 
-  # Same state bucket as infra/frontend, its own file inside it. Every backend
-  # layer gets its own key (backend/network, backend/data, ...) so each one can
-  # be planned, applied and destroyed on its own.
-  #   terraform init -backend-config="bucket=ecommerce-tfstate-<account id>"
+  # State goes in the shared bucket, one key per layer
   backend "s3" {
     key          = "backend/network/terraform.tfstate"
     region       = "us-east-1"

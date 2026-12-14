@@ -12,11 +12,7 @@ import software.amazon.awssdk.services.dynamodb.model.PutItemRequest;
 import java.time.Instant;
 import java.util.Map;
 
-/**
- * Keeps an audit trail of status changes in DynamoDB when AWS is enabled.
- * The order's CURRENT status always lives in MySQL (orders.status), so the app
- * also works without DynamoDB.
- */
+// Saves status history in DynamoDB when AWS is on
 @Slf4j
 @Service
 @RequiredArgsConstructor

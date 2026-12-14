@@ -1,5 +1,4 @@
-# The Tier tag is how later layers (data, ECS, ALB) find the right subnets,
-# so they don't need this stack's state or any ids pasted by hand.
+# Later layers find subnets by the Tier tag
 
 resource "aws_subnet" "public" {
   count             = 2
@@ -7,8 +6,7 @@ resource "aws_subnet" "public" {
   cidr_block        = local.public_cidrs[count.index]
   availability_zone = local.azs[count.index]
 
-  # Even here, nothing gets a public IP automatically. The ALB and NAT gateway
-  # get theirs explicitly. This avoids "oops, my task got a public IP".
+  # No automatic public IPs
   map_public_ip_on_launch = false
 
   tags = {

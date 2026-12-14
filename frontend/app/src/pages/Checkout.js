@@ -69,7 +69,7 @@ const Checkout = () => {
     setErrorMessage('');
 
     try {
-      // 1. Create the order. Prices are worked out by the server, not sent from here.
+      // 1. Create the order (server works out the prices)
       const orderResult = await createOrder({
         items: cartItems.map(item => ({ productId: item.productId, quantity: item.quantity })),
         shippingAddress: {

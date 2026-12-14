@@ -1,13 +1,4 @@
-# ---------------------------------------------------------------------------
-# Two firewalls, chained together:
-#
-#   CloudFront ──80──▶ [alb] ──8081-8087──▶ [ecs-tasks] ──3306──▶ [mysql, step 2]
-#                                           ▲      │
-#                                           └──────┘ service-to-service calls
-#
-# Rules point at OTHER SECURITY GROUPS, not IP addresses: "allow traffic from
-# anything wearing the alb badge". Tasks change IP constantly; badges don't.
-# ---------------------------------------------------------------------------
+# Security groups for the ALB and the ECS tasks
 
 resource "aws_security_group" "alb" {
   name        = "${var.project}-alb"
@@ -16,9 +7,7 @@ resource "aws_security_group" "alb" {
   tags        = { Name = "${var.project}-alb" }
 }
 
-# Only CloudFront may reach the load balancer (step 7). AWS keeps a list of
-# CloudFront's addresses (a "managed prefix list") up to date for us.
-# Set alb_open_to_internet = true to test the ALB directly again.
+# Only CloudFront can reach the ALB
 data "aws_ec2_managed_prefix_list" "cloudfront" {
   name = "com.amazonaws.global.cloudfront.origin-facing"
 }
@@ -68,8 +57,7 @@ resource "aws_vpc_security_group_ingress_rule" "tasks_from_tasks" {
   referenced_security_group_id = aws_security_group.tasks.id
 }
 
-# Outbound: anywhere. Covers MySQL (the database's own firewall decides),
-# NAT to the internet (ECR, Secrets Manager, Bedrock, SES), and other tasks.
+# Allow all outbound
 resource "aws_vpc_security_group_egress_rule" "tasks_all" {
   security_group_id = aws_security_group.tasks.id
   description       = "All outbound"

@@ -1,15 +1,6 @@
-# ---------------------------------------------------------------------------
-#                       ┌─▶ /api/*   ─▶ ALB (HTTP, CloudFront-only firewall)
-#  Browser ──HTTPS──▶ CloudFront
-#                       └─▶ anything else ─▶ S3 bucket (private, via OAC)
-#
-# One address for both, so the React app calls /api/... on the same origin:
-# no CORS trouble, and the login cookie stays first-party (SameSite=Strict).
-# HTTPS comes free with the *.cloudfront.net address (no domain needed).
-# ---------------------------------------------------------------------------
+# CloudFront sends /api to the ALB and everything else to S3
 
-# Origin Access Control: CloudFront signs its S3 requests, the bucket policy
-# trusts only those signatures.
+# Only CloudFront can read the S3 bucket
 resource "aws_cloudfront_origin_access_control" "site" {
   name                              = "${var.project}-frontend"
   description                       = "CloudFront reads the frontend bucket"
@@ -33,7 +24,7 @@ resource "aws_cloudfront_distribution" "site" {
   price_class         = var.price_class
   http_version        = "http2and3"
   is_ipv6_enabled     = true
-  wait_for_deployment = true # apply finishes when the site really works (~5 min)
+  wait_for_deployment = true # wait until the site is live (~5 min)
 
   origin {
     origin_id                = "s3-site"
@@ -48,9 +39,9 @@ resource "aws_cloudfront_distribution" "site" {
     custom_origin_config {
       http_port              = 80
       https_port             = 443
-      origin_protocol_policy = "http-only" # the ALB has no certificate (no domain)
+      origin_protocol_policy = "http-only" # ALB has no certificate
       origin_ssl_protocols   = ["TLSv1.2"]
-      origin_read_timeout    = 60 # the chatbot can take a while (max without a quota raise)
+      origin_read_timeout    = 60 # chatbot can be slow
     }
   }
 
@@ -69,7 +60,7 @@ resource "aws_cloudfront_distribution" "site" {
     }
   }
 
-  # The API: every method, nothing cached, cookies and headers passed through.
+  # API: no caching, pass everything through
   ordered_cache_behavior {
     path_pattern             = "/api/*"
     target_origin_id         = "alb-api"

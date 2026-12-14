@@ -12,10 +12,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-/**
- * Served under /api/users. Every endpoint checks that the userId in the URL is the
- * logged-in user (issue 11), so nobody can read or edit someone else's addresses.
- */
+// User endpoints, you can only access your own data
 @RestController
 @RequiredArgsConstructor
 public class UserController {

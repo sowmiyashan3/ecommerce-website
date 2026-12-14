@@ -8,10 +8,7 @@ const tints = {
   butter: 'bg-butter-100 text-butter-700',
 };
 
-/**
- * A friendly "nothing here" / "something went wrong" panel.
- * <EmptyState icon={Search} title="No products found" message="..." action={<button/>} />
- */
+// Simple "nothing here" panel
 const EmptyState = ({ icon: Icon, title, message, action, tint = 'lavender', className = '' }) => (
   <div className={`card flex flex-col items-center px-6 py-14 text-center ${className}`}>
     {Icon && (

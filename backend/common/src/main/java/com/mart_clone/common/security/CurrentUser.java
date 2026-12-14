@@ -7,7 +7,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Helpers to read the logged-in user and to stop users touching each other's data. */
+// Helpers for the logged in user
 public final class CurrentUser {
 
     private CurrentUser() {
@@ -29,10 +29,7 @@ public final class CurrentUser {
         return get().userId();
     }
 
-    /**
-     * Throws 403 unless the logged-in user is {@code userId} (admins may access anyone).
-     * Use this on every endpoint that takes a userId in the URL (issue 11).
-     */
+    // 403 unless it's the same user (admins can access anyone)
     public static AuthenticatedUser requireSelf(Long userId) {
         AuthenticatedUser user = get();
         if (!Objects.equals(user.userId(), userId) && !user.isAdmin()) {

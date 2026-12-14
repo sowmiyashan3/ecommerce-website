@@ -42,7 +42,7 @@ public class ChatService {
         // Get conversation history
         List<Map<String, String>> history = buildConversationHistory(conversation);
 
-        // Generate AI response (it can search the catalogue and, for signed-in users, their orders)
+        // Get AI response
         BedrockService.Reply reply = bedrockService.generateResponse(
             request.getMessage(),
             history,

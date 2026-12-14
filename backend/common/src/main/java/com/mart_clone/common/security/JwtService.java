@@ -15,10 +15,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-/**
- * Creates and verifies access tokens. The auth service creates them; every other
- * service only verifies them, using the same shared secret.
- */
+// Creates and checks access tokens
 public class JwtService {
 
     public static final String CLAIM_EMAIL = "email";
@@ -61,11 +58,7 @@ public class JwtService {
         return Instant.now().plus(properties.getAccessTokenTtl());
     }
 
-    /**
-     * Verifies signature, expiry, issuer and token type.
-     *
-     * @throws JwtException if the token is not a valid access token
-     */
+    // Check the token is a valid access token
     public AuthenticatedUser parseAccessToken(String token) {
         Claims claims = Jwts.parser()
             .verifyWith(key)
@@ -82,7 +75,7 @@ public class JwtService {
             throw new JwtException("Token subject is not a user id");
         }
 
-        // Roles come back from JSON as a List, never a Set (this was the original login bug).
+        // Roles come back as a List
         Set<String> roles = new LinkedHashSet<>();
         Object rawRoles = claims.get(CLAIM_ROLES);
         if (rawRoles instanceof Collection<?> collection) {

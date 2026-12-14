@@ -1,12 +1,8 @@
-# A "composite action": a few workflow steps bundled under one name, so any
-# workflow can run them with a single `uses: ./.github/actions/eslint` line.
-#
-# Note: a workflow must run actions/checkout BEFORE using this action, because
-# the action's own file lives in the repo and isn't there until checkout.
+# Reusable steps to run ESLint (run checkout first)
 name: ESLint
 description: Install the frontend's dependencies and fail if ESLint finds any error or warning.
 
-# Inputs are like function parameters. The caller can change them with `with:`.
+# Inputs the caller can change with `with:`
 inputs:
   working-directory:
     description: Folder that contains package.json
@@ -33,8 +29,7 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       run: npm ci
 
-    # `npm run lint` is defined in package.json, so you can run the exact same
-    # check on your laptop before pushing.
+    # Same as running npm run lint locally
     - name: Run ESLint
       shell: bash
       working-directory: ${{ inputs.working-directory }}

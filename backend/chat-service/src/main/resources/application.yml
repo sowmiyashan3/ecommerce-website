@@ -1,7 +1,7 @@
 server:
   port: ${SERVER_PORT:8087}
   servlet:
-    context-path: /api/chat   # ALB rule: /api/chat/* -> chat-service. Health check: /api/chat/health
+    context-path: /api/chat   # health check: /api/chat/health
   forward-headers-strategy: framework
   tomcat:
     redirect-context-root: false   # so POST /api/products is not redirected to /api/products/
@@ -22,24 +22,22 @@ app:
   jwt:
     secret: ${JWT_SECRET:}
   services:
-    # The chatbot reads the real catalogue and the customer's orders from these services.
+    # Services the chatbot reads from
     urls:
       product: ${PRODUCT_SERVICE_URL:http://localhost:8083/api/products}
       order: ${ORDER_SERVICE_URL:http://localhost:8085/api/orders}
   aws:
     region: ${AWS_REGION:us-east-1}
   bedrock:
-    # The model ID (or inference profile ID) of any Bedrock model with tool use that your account
-    # may use, e.g. us.anthropic.claude-sonnet-5-5 or us.amazon.nova-2-lite-v1:0. We call it through
-    # the Converse API, which is the same for every model, so switching is only this setting.
+    # Bedrock model ID (any model with tool use)
     model-id: ${BEDROCK_MODEL_ID:}
     max-tokens: ${BEDROCK_MAX_TOKENS:4096}
-    # Optional. Leave empty for current Claude models (they reject temperature).
+    # Optional, leave empty for Claude
     temperature: ${BEDROCK_TEMPERATURE:}
-    # Optional: low / medium / high. Claude models only (ignored for others). Lower = faster and cheaper.
+    # Optional effort (Claude only)
     effort: ${BEDROCK_EFFORT:}
   security:
-    public-paths: /message,/conversation   # guests may chat; a token is used when present
+    public-paths: /message,/conversation   # guests can chat too
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
 
 management:

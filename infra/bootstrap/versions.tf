@@ -9,9 +9,7 @@ terraform {
     }
   }
 
-  # No "backend" block here on purpose. This folder CREATES the S3 bucket that
-  # every other folder stores its state in, so its own state has to live on your
-  # laptop (terraform.tfstate). Don't delete that file, and don't commit it.
+  # No backend here, this state stays local (don't commit it)
 }
 
 provider "aws" {

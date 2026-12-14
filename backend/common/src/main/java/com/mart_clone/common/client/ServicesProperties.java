@@ -8,14 +8,7 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * Base URLs of the other services, e.g.
- * <pre>
- * app.services.urls.product=http://internal-alb.example.com/api/products
- * </pre>
- * On ECS point every URL at the INTERNAL load balancer (same path rules as the public one).
- * Locally the defaults below point at each service's own port.
- */
+// URLs of the other services
 @Getter
 @Setter
 @ConfigurationProperties(prefix = "app.services")
@@ -31,11 +24,7 @@ public class ServicesProperties {
         "chat", "http://localhost:8087/api/chat"
     ));
 
-    /**
-     * Shared key for service-to-service-only endpoints (paths under /internal/).
-     * Set INTERNAL_API_KEY to the same random value in every service, and do NOT
-     * route paths containing /internal/ on the public load balancer.
-     */
+    // Shared key for /internal/ endpoints
     private String internalApiKey;
 
     private Duration connectTimeout = Duration.ofSeconds(3);

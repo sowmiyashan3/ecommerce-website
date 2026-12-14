@@ -19,7 +19,7 @@ public class ProductImage {
     @JoinColumn(name = "product_id", nullable = false)
     private Product product;
 
-    /** Full URL (e.g. an S3/CloudFront link) or a path served by the frontend, like /images/products/x.svg */
+    // Full URL or a path like /images/products/x.svg
     @Column(name = "image_url", nullable = false, length = 500)
     private String imageUrl;
 

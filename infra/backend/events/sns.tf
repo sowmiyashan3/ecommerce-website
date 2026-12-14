@@ -1,5 +1,4 @@
-# The "order placed" topic. order-service publishes ONE message here per order and
-# SNS copies it to every subscription below (fan-out).
+# Order placed topic, copies each message to all subscribers
 resource "aws_sns_topic" "order_placed" {
   name = "${var.project}-order-placed"
 }
@@ -21,8 +20,7 @@ resource "aws_sns_topic_subscription" "stock_updates" {
   raw_message_delivery = true
 }
 
-# Optional subscriber 3: a plain email to the shop owner for every order.
-# AWS sends a "Confirm subscription" email first; nothing arrives until you click it.
+# Optional email to the shop owner (confirm the subscription email first)
 resource "aws_sns_topic_subscription" "admin_alert" {
   count     = var.admin_alert_email == "" ? 0 : 1
   topic_arn = aws_sns_topic.order_placed.arn

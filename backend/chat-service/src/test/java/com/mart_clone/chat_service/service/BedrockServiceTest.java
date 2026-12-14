@@ -37,7 +37,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/** Runs the tool-use loop against a fake Bedrock (Converse API), so no AWS account is needed. */
+// Tests the tool loop with a fake Bedrock
 class BedrockServiceTest {
 
     private final ObjectMapper mapper = new ObjectMapper();
@@ -110,7 +110,7 @@ class BedrockServiceTest {
         assertThat(reply.text()).isEqualTo("Try the Yoga Mat.");
         assertThat(reply.products()).containsExactly(yogaMat);
         List<Message> messages = sentRequests(2).get(1).messages();
-        // user question, the model's tool call (reasoning block kept unchanged), our tool result
+        // question, tool call, tool result
         assertThat(messages).hasSize(3);
         assertThat(messages.get(1).content().get(0).reasoningContent().reasoningText().signature()).isEqualTo("abc");
         ToolResultBlock result = messages.get(2).content().get(0).toolResult();

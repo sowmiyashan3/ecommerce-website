@@ -15,11 +15,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-/**
- * Served under /api/chat. Guests can chat (identified by guestId + sessionId).
- * For logged-in users the userId always comes from the token, never from the request,
- * so nobody can read another user's conversations (issue 11).
- */
+// Chat endpoints, userId always comes from the token
 @Slf4j
 @RestController
 @RequiredArgsConstructor

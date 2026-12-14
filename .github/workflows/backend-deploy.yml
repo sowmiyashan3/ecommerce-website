@@ -1,18 +1,4 @@
-# Builds the backend and deploys it to ECS + Lambda.
-#
-#   push to main (backend/ or infra/backend/services/ changed)
-#     1. build    ONE Maven run: tests + every service's jar + payment's Lambda zip.
-#                 (Libraries are downloaded once and cached between runs, so the
-#                 image builds below never hit Maven Central: no more 429s.)
-#     2. images   one Docker image per ECS service from its jar, pushed to ECR as
-#                 ecommerce-backend:<service>-<short git sha>  (in parallel)
-#        payment  the Lambda zip, uploaded to S3 as payment-service/<sha>.zip
-#     3. deploy   save the sha in SSM (/ecommerce/backend/image-tag), then
-#                 terraform apply infra/backend/services: ECS rolls to the new
-#                 images and waits until healthy; a new payment Lambda version
-#                 is published (SnapStart).
-#
-# Manual run: Actions tab > "Backend deploy" > Run workflow.
+# Build the backend and deploy it to ECS and Lambda
 name: Backend deploy
 
 on:
@@ -36,11 +22,9 @@ concurrency:
 env:
   AWS_REGION: ${{ vars.AWS_REGION || secrets.AWS_REGION || 'us-east-1' }}
   ECR_REPOSITORY: ecommerce-backend
-  # Chatbot model (GitHub repo variable). Unset = the default in
-  # infra/backend/services/aws_access.tf.
+  # Chatbot model from repo variable (default is in aws_access.tf)
   TF_VAR_bedrock_model_id: ${{ vars.BEDROCK_MODEL_ID }}
-  # If Maven Central says "429 Too Many Requests" (or 503), wait and retry
-  # instead of failing the build.
+  # Retry if Maven Central rate limits us
   MAVEN_ARGS: >-
     -B
     -Daether.connector.http.retryHandler.count=5
@@ -66,8 +50,7 @@ jobs:
           java-version: 17
           cache: maven
 
-      # Runs the tests and produces <service>/target/app.jar for every service,
-      # plus payment-service/target/payment-lambda.zip.
+      # Run tests and build all jars plus the payment Lambda zip
       - name: Test and package
         working-directory: backend
         run: mvn verify
@@ -86,8 +69,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     strategy:
-      # The services that run on ECS. Add one here when it's added to
-      # infra/backend/services/services.tf.
+      # ECS services (keep in sync with services.tf)
       matrix:
         service:
           - auth-service
@@ -114,8 +96,7 @@ jobs:
         id: ecr
         uses: aws-actions/amazon-ecr-login@v2
 
-      # Tags are immutable, so a re-run of the same commit would fail to push.
-      # If this exact image is already there, skip it.
+      # Skip if this image tag is already pushed
       - name: Already pushed?
         id: exists
         run: |
@@ -125,7 +106,7 @@ jobs:
             echo "Image already in ECR, skipping."
           fi
 
-      # The image needs only this one jar, so build from a folder holding just it.
+      # Build from a folder with only this jar
       - name: Stage the jar
         if: steps.exists.outputs.found != 'true'
         run: mkdir image && cp backend/${{ matrix.service }}/target/app.jar image/app.jar
@@ -210,8 +191,7 @@ jobs:
       - name: terraform plan
         run: terraform plan -input=false -out=tfplan
 
-      # Waits until the new tasks pass their health checks (~3-5 min). A new
-      # payment Lambda version takes ~2 min more (SnapStart snapshot).
+      # Waits for tasks to be healthy (takes a few minutes)
       - name: terraform apply
         run: terraform apply -input=false tfplan
 

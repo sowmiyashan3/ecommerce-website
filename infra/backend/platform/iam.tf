@@ -1,12 +1,4 @@
-# ---------------------------------------------------------------------------
-# The ECS "task execution role": what ECS itself uses to START a task.
-#   - pull the image from ECR
-#   - create the task's log stream in CloudWatch Logs
-#   - read the secrets and hand them to the container as env variables
-#
-# Not to be confused with a "task role" (what the app code inside may do,
-# e.g. order-service writing to DynamoDB). Those are per service, in step 4.
-# ---------------------------------------------------------------------------
+# Role ECS uses to start tasks (pull image, logs, secrets)
 
 data "aws_iam_policy_document" "ecs_tasks_assume" {
   statement {

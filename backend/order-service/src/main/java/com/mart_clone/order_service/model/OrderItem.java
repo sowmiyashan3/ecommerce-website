@@ -33,7 +33,7 @@ public class OrderItem {
     @Column(nullable = false)
     private Integer quantity;
 
-    /** Unit price taken from product-service when the order was placed (never from the browser). */
+    // Price from product-service at order time
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal price;
 }

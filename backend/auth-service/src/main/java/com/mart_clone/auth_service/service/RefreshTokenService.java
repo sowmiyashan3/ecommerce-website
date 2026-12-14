@@ -30,7 +30,7 @@ public class RefreshTokenService {
     private final RefreshTokenRepository repository;
     private final AuthProperties properties;
 
-    /** Creates a new refresh token for the user and returns the raw value (stored only as a hash). */
+    // Make a new refresh token (we store only the hash)
     @Transactional
     public String issue(User user) {
         byte[] bytes = new byte[32];
@@ -44,11 +44,7 @@ public class RefreshTokenService {
         return raw;
     }
 
-    /**
-     * Uses a refresh token once: it is revoked and a new one is issued.
-     * If an already-used token shows up again it was probably stolen, so every
-     * session of that user is ended.
-     */
+    // Use a token once and rotate it, reuse means it was stolen
     @Transactional(noRollbackFor = ApiException.class)
     public Rotation rotate(String raw) {
         RefreshToken token = repository.findByTokenHash(hash(raw))

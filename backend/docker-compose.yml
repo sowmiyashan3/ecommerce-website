@@ -1,7 +1,4 @@
-# Runs MySQL + every backend service locally:
-#   cp .env.example .env    (then edit the values)
-#   docker compose up --build
-# Then start the frontend with `npm start` in frontend/app (it proxies /api/* here).
+# Run everything locally: cp .env.example .env, then docker compose up --build
 
 x-service: &service
   restart: unless-stopped

@@ -1,6 +1,4 @@
-// Used only by `npm start` (local development). Sends /api/<service>/* to the
-// service running on your machine, so the browser sees one origin like it does
-// behind the ALB in production. Not part of the production build.
+// Only for npm start, sends /api/<service> to the local service
 const { createProxyMiddleware } = require('http-proxy-middleware');
 
 const services = {
@@ -18,7 +16,7 @@ module.exports = function setupProxy(app) {
     app.use(
       path,
       createProxyMiddleware({
-        target: `http://localhost:${port}`, // the full /api/... path is kept
+        target: `http://localhost:${port}`, // keeps the full /api path
         changeOrigin: true,
       })
     );

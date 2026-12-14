@@ -1,6 +1,5 @@
 terraform {
-  # 1.11+ for "write-only" arguments: the generated secrets go to AWS without
-  # ever being saved in the Terraform state file.
+  # 1.11+ for write-only secrets
   required_version = ">= 1.11"
 
   required_providers {

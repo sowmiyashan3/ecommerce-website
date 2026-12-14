@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-/** Served under /api/products. Reading the catalogue is public; changing it needs ROLE_ADMIN. */
+// Anyone can read products, only admins can change them
 @RestController
 @RequiredArgsConstructor
 public class ProductController {
@@ -74,7 +74,7 @@ public class ProductController {
         return productService.createProduct(request);
     }
 
-    /** Attach an image URL (for example a file you uploaded to S3) to a product. */
+    // Add an image URL to a product
     @PostMapping("/{id:\\d+}/images")
     @PreAuthorize("hasRole('ADMIN')")
     public ProductDTO addImage(@PathVariable Long id, @Valid @RequestBody AddImageRequest request) {

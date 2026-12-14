@@ -18,7 +18,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Turns exceptions into consistent JSON errors without leaking internals. */
+// Turns exceptions into clean JSON errors
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -53,7 +53,7 @@ public class GlobalExceptionHandler {
             .body(ErrorResponse.of(HttpStatus.FORBIDDEN, "Access denied", req.getRequestURI()));
     }
 
-    /** Spring's own HTTP errors (404 for unknown paths, 405, ResponseStatusException...). */
+    // Spring's own HTTP errors like 404 and 405
     @ExceptionHandler(ErrorResponseException.class)
     public ResponseEntity<ErrorResponse> handleSpring(ErrorResponseException ex, HttpServletRequest req) {
         HttpStatus status = HttpStatus.valueOf(ex.getStatusCode().value());

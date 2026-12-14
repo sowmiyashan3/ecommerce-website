@@ -9,7 +9,7 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.util.List;
 
-/** Admin request to create a product. The first image URL becomes the main image. */
+// Create product request, first image is the main one
 public record CreateProductRequest(
     @NotBlank @Size(max = 255) String name,
     String description,

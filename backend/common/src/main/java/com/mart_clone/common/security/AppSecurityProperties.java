@@ -7,10 +7,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Per-service security settings. Paths are relative to the service's context path
- * (for example "/all" in product-service is served at /api/products/all).
- */
+// Security settings for each service
 @Getter
 @Setter
 @ConfigurationProperties(prefix = "app.security")
@@ -19,7 +16,7 @@ public class AppSecurityProperties {
     /** Paths anyone may call with any HTTP method. */
     private List<String> publicPaths = new ArrayList<>();
 
-    /** Paths anyone may call with GET only (for example the product catalogue). */
+    // Paths anyone can GET
     private List<String> publicGetPaths = new ArrayList<>();
 
     /** Browser origins allowed to call the API (CORS). Never "*". */

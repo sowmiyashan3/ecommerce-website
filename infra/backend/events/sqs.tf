@@ -1,10 +1,4 @@
-# Why a queue between SNS and each reader?
-# If a reader is down (a deploy, a bug), its messages wait in its queue instead of being
-# lost, and a slow reader never holds up the others.
-#
-# Each queue has a dead-letter queue (DLQ): a message that fails 5 times is moved there,
-# so one broken message can't block the queue forever. Check the DLQs if emails or stock
-# updates go missing.
+# Each reader gets its own queue, failed messages go to a DLQ
 
 locals {
   queues = {
@@ -16,12 +10,12 @@ locals {
 resource "aws_sqs_queue" "dlq" {
   for_each                  = local.queues
   name                      = "${each.value}-dlq"
-  message_retention_seconds = 1209600 # 14 days, the maximum, to give you time to look
+  message_retention_seconds = 1209600 # 14 days, the max
 }
 
 resource "aws_sqs_queue" "order_emails" {
   name                       = local.queues.order_emails
-  visibility_timeout_seconds = 60 # must be at least the Lambda timeout
+  visibility_timeout_seconds = 60 # at least the Lambda timeout
   redrive_policy = jsonencode({
     deadLetterTargetArn = aws_sqs_queue.dlq["order_emails"].arn
     maxReceiveCount     = 5
@@ -37,7 +31,7 @@ resource "aws_sqs_queue" "stock_updates" {
   })
 }
 
-# A queue refuses messages from SNS unless its policy allows THIS topic to send.
+# Let this SNS topic send to the queue
 data "aws_iam_policy_document" "allow_topic" {
   for_each = {
     order_emails  = aws_sqs_queue.order_emails.arn

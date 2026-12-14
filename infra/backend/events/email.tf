@@ -1,8 +1,4 @@
-# Order confirmation emails: SQS queue -> Lambda -> Amazon SES -> the customer.
-#
-# Why not just an SNS "email" subscription? That sends the raw JSON to ONE fixed address
-# (fine for the admin alert in sns.tf), but a confirmation must go to each customer with
-# a readable message, so a small Lambda formats it and sends it with SES.
+# Order confirmation emails: SQS to Lambda to SES
 
 # SES only sends from addresses (or domains) you have proved you own.
 resource "aws_sesv2_email_identity" "sender" {
@@ -25,7 +21,7 @@ data "aws_iam_policy_document" "lambda_assume" {
   }
 }
 
-# Name starts with "ecommerce-": the only IAM roles the GitHub role may manage.
+# Name must start with ecommerce- for the GitHub role
 resource "aws_iam_role" "order_email" {
   name               = "${var.project}-order-email-lambda"
   assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
@@ -40,7 +36,7 @@ data "aws_iam_policy_document" "order_email" {
   statement {
     sid       = "SendEmail"
     actions   = ["ses:SendEmail"]
-    resources = ["*"] # SES also checks the identity, so only verified senders work
+    resources = ["*"] # SES still checks the sender is verified
   }
   statement {
     sid       = "WriteLogs"
@@ -80,7 +76,7 @@ resource "aws_lambda_function" "order_email" {
   depends_on = [aws_cloudwatch_log_group.order_email, aws_iam_role_policy.order_email]
 }
 
-# Lambda polls the queue for us and calls the function with up to 10 messages at a time.
+# Lambda reads up to 10 messages at a time
 resource "aws_lambda_event_source_mapping" "order_email" {
   event_source_arn = aws_sqs_queue.order_emails.arn
   function_name    = aws_lambda_function.order_email.arn

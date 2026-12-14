@@ -1,14 +1,4 @@
-# ---------------------------------------------------------------------------
-# 2. Let GitHub Actions log in to AWS without any stored password.
-#
-# Old way: create an IAM user, copy its access key into a GitHub secret.
-# The key never expires, so if it leaks, anyone can use your account.
-#
-# New way (OIDC): on every run, GitHub hands the workflow a short-lived signed
-# token that says "I am repo X, branch Y". AWS checks the signature, checks the
-# repo/branch against the trust policy below, and gives back credentials that
-# expire after an hour. Nothing secret is stored in GitHub at all.
-# ---------------------------------------------------------------------------
+# Let GitHub Actions log in to AWS with OIDC (no stored keys)
 
 # Tells AWS to trust tokens signed by GitHub. One per AWS account.
 resource "aws_iam_openid_connect_provider" "github" {
@@ -27,8 +17,7 @@ locals {
   oidc_provider_arn = var.create_github_oidc_provider ? aws_iam_openid_connect_provider.github[0].arn : data.aws_iam_openid_connect_provider.github[0].arn
 }
 
-# The trust policy: WHO may use the role. Only workflows running on the main
-# branch of your repo. A fork, another repo, or another branch gets "denied".
+# Only the main branch of this repo can use the role
 data "aws_iam_policy_document" "github_trust" {
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity"]
@@ -57,16 +46,13 @@ resource "aws_iam_role" "github_actions" {
   assume_role_policy = data.aws_iam_policy_document.github_trust.json
 }
 
-# WHAT the role may do. PowerUserAccess = everything except IAM (users, roles).
-# Terraform needs to create EC2, VPC, S3 and SSM things, so this covers it.
+# PowerUser access (everything except IAM)
 resource "aws_iam_role_policy_attachment" "power_user" {
   role       = aws_iam_role.github_actions.name
   policy_arn = "arn:aws:iam::aws:policy/PowerUserAccess"
 }
 
-# The one IAM thing Terraform does need: create the EC2 server's own role.
-# Limited to roles and instance profiles whose name starts with "ecommerce-",
-# so the workflow can't make itself an admin.
+# Can only manage IAM roles named ecommerce-*
 data "aws_iam_policy_document" "limited_iam" {
   statement {
     actions = [

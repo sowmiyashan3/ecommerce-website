@@ -33,7 +33,7 @@ public class AuthService {
     private final RefreshTokenService refreshTokenService;
     private final AuthProperties properties;
 
-    /** Result of a login: what goes in the body, plus the refresh token for the cookie. */
+    // Login result with the refresh token for the cookie
     public record LoginResult(AuthResponse response, String refreshToken) {
     }
 

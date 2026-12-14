@@ -55,10 +55,7 @@ data "aws_service_discovery_dns_namespace" "main" {
   type = "DNS_PRIVATE"
 }
 
-# Which build to run. The deploy workflow pushes images tagged
-# <service>-<git sha> and then writes that sha here before running Terraform.
-# Keeping it in AWS (not in a Terraform variable) means a plain
-# `terraform plan` / `apply` always uses whatever is currently deployed.
+# Image tag the deploy workflow saved in SSM
 data "aws_ssm_parameter" "image_tag" {
   name = "/${var.project}/backend/image-tag"
 }

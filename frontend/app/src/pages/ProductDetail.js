@@ -18,7 +18,7 @@ const ProductDetail = () => {
   const [selectedImage, setSelectedImage] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // getProductById calls the API, so wait for it (it used to render a Promise).
+  // Wait for the product from the API
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
@@ -58,7 +58,7 @@ const ProductDetail = () => {
     );
   }
 
-  // stockQuantity comes from product-service. null means "not tracked" (treat as in stock).
+  // null stock means we treat it as in stock
   const stock = product?.stockQuantity;
   const outOfStock = stock === 0;
   const lowStock = stock != null && stock > 0 && stock <= 5;

@@ -2,11 +2,7 @@
 import api from './api';
 
 export const orderService = {
-  /**
-   * Create a new order
-   * @param {Object} orderData - Order data
-   * @returns {Promise} Created order
-   */
+  // Create a new order
   async createOrder(orderData) {
     try {
       const response = await api.post('/api/orders/create', orderData);
@@ -16,11 +12,7 @@ export const orderService = {
     }
   },
 
-  /**
-   * Get user's orders
-   * @param {number} userId - User ID
-   * @returns {Promise} List of orders
-   */
+  // Get user's orders
   async getUserOrders(userId) {
     try {
       const response = await api.get(`/api/orders/user/${userId}`);
@@ -30,11 +22,7 @@ export const orderService = {
     }
   },
 
-  /**
-   * Get order by ID
-   * @param {number} orderId - Order ID
-   * @returns {Promise} Order details
-   */
+  // Get order by ID
   async getOrderById(orderId) {
     try {
       const response = await api.get(`/api/orders/${orderId}`);

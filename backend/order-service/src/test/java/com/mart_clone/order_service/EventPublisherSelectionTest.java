@@ -12,7 +12,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Checks which publisher Spring picks for each configuration. No AWS calls are made. */
+// Checks which publisher gets picked
 class EventPublisherSelectionTest {
 
     @Nested

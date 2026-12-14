@@ -1,11 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 
-// T-mart pastel palette. Change a colour here and it updates across the whole site.
-//   lavender = main brand colour (buttons, links, highlights)
-//   blush    = accent (badges, "Buy now", sale tags)
-//   mint     = success (free shipping, in stock)
-//   peach / butter / sky = soft backgrounds for banners and categories
-//   ink      = text and borders (a warm grey with a hint of purple)
+// T-mart pastel colours, change them here to update the whole site
 module.exports = {
   content: ['./src/**/*.{js,jsx,ts,tsx}'],
   theme: {

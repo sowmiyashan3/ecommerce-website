@@ -35,13 +35,7 @@ public class OrderService {
     private final EventPublisher eventPublisher;
     private final OrderStatusHistory statusHistory;
 
-    /**
-     * Places an order for the logged-in user.
-     * Shows both ways services share information:
-     *  - synchronous HTTP: prices from product-service, address from user-service;
-     *  - asynchronous event: "order placed" goes to SNS, which fans it out to everything
-     *    that reacts later (confirmation email, stock update).
-     */
+    // Place an order for the logged in user
     @Transactional
     public OrderDTO createOrder(CreateOrderRequest request) {
         AuthenticatedUser user = CurrentUser.get();
@@ -64,8 +58,7 @@ public class OrderService {
             if (product == null || !Boolean.TRUE.equals(product.isActive())) {
                 throw ApiException.badRequest("Product " + line.getKey() + " is not available");
             }
-            // Stock is lowered later by the "order placed" event, so this is a friendly early
-            // check, not a guarantee (two shoppers buying the last item at the same moment can both pass).
+            // Quick stock check, the real update happens later
             if (product.stockQuantity() != null && product.stockQuantity() < line.getValue()) {
                 throw ApiException.badRequest(product.stockQuantity() == 0
                     ? product.name() + " is out of stock"
@@ -100,7 +93,7 @@ public class OrderService {
         return orderRepository.findByUserIdOrderByCreatedAtDesc(userId).stream().map(this::toDto).toList();
     }
 
-    /** Returns the order only if it belongs to the caller (or the caller is an admin). */
+    // Only return the order if it's the caller's (or admin)
     @Transactional(readOnly = true)
     public OrderDTO getOrderForCurrentUser(Long orderId) {
         Order order = orderRepository.findById(orderId)
@@ -112,7 +105,7 @@ public class OrderService {
         return toDto(order);
     }
 
-    /** Called by payment-service (internal endpoint) after a payment attempt. */
+    // Called by payment-service after a payment
     @Transactional
     public void updateStatus(Long orderId, String status) {
         Order.Status newStatus;

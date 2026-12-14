@@ -5,7 +5,7 @@ import com.mart_clone.common.web.ApiException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 
-/** Checks the shared key on endpoints that only other services may call. */
+// Checks the internal key for service only endpoints
 public final class InternalAuth {
 
     public static final String HEADER = "X-Internal-Api-Key";

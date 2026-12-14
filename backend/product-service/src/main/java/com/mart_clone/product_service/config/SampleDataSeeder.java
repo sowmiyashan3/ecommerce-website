@@ -17,19 +17,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Adds 50 sample products (8 categories, matching the home page tiles), each with an image
- * and a stock count, so the shop is not blank (issue 8).
- *
- * It adds only the products whose SKU is not in the database yet, so it is safe to run on
- * every start: an existing database with the old 12 samples just gets the 38 new ones, and
- * products you created yourself are never touched.
- *
- * Images are placeholder SVGs served by the frontend from /images/products/. Replace them
- * with real photos (for example in S3 + CloudFront) with POST /api/products/{id}/images.
- *
- * Turn off with SEED_SAMPLE_DATA=false.
- */
+// Adds 50 sample products if missing (SEED_SAMPLE_DATA=false to turn off)
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -128,7 +116,7 @@ public class SampleDataSeeder implements ApplicationRunner {
             added++;
         }
 
-        // Products created before stock existed have no stock number: give them some.
+        // Give old products some stock
         int backfilled = productRepository.fillMissingStock(DEFAULT_STOCK);
 
         if (added > 0 || backfilled > 0) {

@@ -29,15 +29,13 @@
             <groupId>software.amazon.awssdk</groupId>
             <artifactId>dynamodb</artifactId>
         </dependency>
-        <!-- AWS Lambda: turns the Lambda event from the load balancer into a normal
-             HTTP request for Spring (see lambda/StreamLambdaHandler.java). -->
+        <!-- Runs Spring inside Lambda -->
         <dependency>
             <groupId>com.amazonaws.serverless</groupId>
             <artifactId>aws-serverless-java-container-springboot3</artifactId>
             <version>2.1.8</version>
         </dependency>
-        <!-- Reads JWT_SECRET, INTERNAL_API_KEY and the DB login from Secrets Manager
-             when running as a Lambda (config/AwsSecretsEnvironmentPostProcessor.java). -->
+        <!-- Reads secrets from Secrets Manager on Lambda -->
         <dependency>
             <groupId>software.amazon.awssdk</groupId>
             <artifactId>secretsmanager</artifactId>
@@ -62,14 +60,12 @@
     <build>
         <finalName>app</finalName>
         <plugins>
-            <!-- target/app.jar: the normal runnable jar (docker compose, local runs). -->
+            <!-- Normal runnable jar -->
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
             </plugin>
-            <!-- target/payment-lambda.zip: the Lambda package. Lambda can't read Spring
-                 Boot's jar-inside-a-jar format, so classes go at the root and every
-                 dependency jar in lib/ (src/assembly/lambda-zip.xml). -->
+            <!-- Lambda zip package -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-assembly-plugin</artifactId>

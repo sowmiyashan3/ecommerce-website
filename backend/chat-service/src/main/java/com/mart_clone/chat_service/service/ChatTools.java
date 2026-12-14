@@ -16,18 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/**
- * The "tools" Claude may call while answering (Bedrock tool use).
- *
- * How tool use works:
- *  1. We send Claude the tool definitions below (name, description, JSON schema of the input).
- *  2. If Claude needs data, it replies with a "tool_use" block instead of a final answer,
- *     e.g. {"name": "searchProducts", "input": {"query": "yoga mat"}}.
- *  3. We run the matching Java code here and send the result back as a "tool_result".
- *  4. Claude then writes the answer using that real data.
- *
- * The descriptions matter: they are how Claude decides WHEN to call a tool.
- */
+// Tools the model can call while answering
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -40,7 +29,7 @@ public class ChatTools {
     private final OrderLookupClient orders;
     private final ObjectMapper objectMapper;
 
-    /** What a tool call produced: JSON text for Claude, plus any products to show as cards. */
+    // Tool result JSON plus products to show
     public record Result(String content, boolean isError, List<CatalogProduct> products) {
     }
 
@@ -76,7 +65,7 @@ public class ChatTools {
                     "required", List.of())));
     }
 
-    /** Runs one tool call. Never throws: errors go back to Claude as an is_error result. */
+    // Run one tool call, errors go back as a result
     public Result run(String name, JsonNode input, Long userId) {
         try {
             return switch (name) {

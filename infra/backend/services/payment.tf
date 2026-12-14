@@ -73,6 +73,19 @@ resource "aws_iam_role_policy" "payment_secrets" {
   policy = data.aws_iam_policy_document.payment_secrets.json
 }
 
+# IAM is "eventually consistent": a brand-new role's permissions take a few
+# seconds to reach every AWS service. Lambda checks the role right away when it
+# creates a function in a VPC, and fails with "InsufficientRolePermissions" if it
+# looks too early. So wait 20 seconds after the permissions are attached.
+resource "time_sleep" "payment_role" {
+  create_duration = "20s"
+
+  triggers = {
+    vpc_policy     = aws_iam_role_policy_attachment.payment_vpc.id
+    secrets_policy = aws_iam_role_policy.payment_secrets.id
+  }
+}
+
 # --- the function ---------------------------------------------------------------
 
 resource "aws_lambda_function" "payment" {
@@ -106,6 +119,10 @@ resource "aws_lambda_function" "payment" {
       DB_URL               = "jdbc:mysql://${data.aws_db_instance.mysql.address}:${data.aws_db_instance.mysql.port}/thangamart_payment?createDatabaseIfNotExist=true"
       CORS_ALLOWED_ORIGINS = var.cors_allowed_origins
       AWS_ENABLED          = "false" # nothing reads PaymentCompleted events yet; they're logged
+      # Each Lambda instance handles one request at a time, so 2 connections is
+      # enough, and many instances mustn't exhaust the small database.
+      SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE = "2"
+      SPRING_DATASOURCE_HIKARI_MINIMUMIDLE     = "0"
       # Not the secrets themselves, only where to find them (read at start-up).
       JWT_SECRET_ARN       = data.aws_secretsmanager_secret.jwt.arn
       INTERNAL_API_KEY_ARN = data.aws_secretsmanager_secret.internal_api_key.arn
@@ -115,8 +132,7 @@ resource "aws_lambda_function" "payment" {
 
   depends_on = [
     aws_cloudwatch_log_group.payment,
-    aws_iam_role_policy_attachment.payment_vpc,
-    aws_iam_role_policy.payment_secrets,
+    time_sleep.payment_role,
   ]
 }
 
@@ -125,6 +141,21 @@ resource "aws_lambda_alias" "payment_live" {
   name             = "live"
   function_name    = aws_lambda_function.payment.function_name
   function_version = aws_lambda_function.payment.version
+
+  # Only switch traffic once the new version's snapshot is ready (see below).
+  depends_on = [terraform_data.payment_version_ready]
+}
+
+# With SnapStart, a new version stays "Pending" for a few minutes while Lambda
+# starts Spring and takes the snapshot. The load balancer refuses a target that
+# isn't "Active" yet, so wait for it (uses the AWS CLI on the machine running
+# Terraform: the GitHub runner, or your laptop).
+resource "terraform_data" "payment_version_ready" {
+  triggers_replace = [aws_lambda_function.payment.version]
+
+  provisioner "local-exec" {
+    command = "aws lambda wait published-version-active --region ${var.region} --function-name ${aws_lambda_function.payment.function_name} --qualifier ${aws_lambda_function.payment.version}"
+  }
 }
 
 # --- load balancer: /api/payments/* -> the alias ---------------------------------

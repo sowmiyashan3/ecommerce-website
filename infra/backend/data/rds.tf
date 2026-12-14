@@ -40,6 +40,19 @@ resource "aws_vpc_security_group_ingress_rule" "mysql_from_app" {
 }
 # No egress rule: the database never needs to start a connection itself.
 
+# Database settings. The default for this size allows only ~60 connections,
+# which 5 Spring services + Lambdas ran out of during deploys ("Too many
+# connections"). 150 is safe for 1 GB of RAM with these small, mostly idle pools.
+resource "aws_db_parameter_group" "mysql" {
+  name   = "${var.project}-mysql84"
+  family = "mysql8.4"
+
+  parameter {
+    name  = "max_connections"
+    value = "150"
+  }
+}
+
 resource "aws_db_instance" "mysql" {
   identifier     = "${var.project}-mysql"
   engine         = "mysql"
@@ -57,6 +70,7 @@ resource "aws_db_instance" "mysql" {
   username                    = var.db_username
   manage_master_user_password = true
 
+  parameter_group_name   = aws_db_parameter_group.mysql.name
   db_subnet_group_name   = aws_db_subnet_group.main.name
   vpc_security_group_ids = [aws_security_group.mysql.id]
   publicly_accessible    = false # no public IP, and the data subnets have no internet route anyway

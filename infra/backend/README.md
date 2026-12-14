@@ -798,7 +798,8 @@ ALB-style event (`/api/payments/health` → 200, `/api/payments/order/1` without
 |------|------|
 | `infra/backend/platform/artifacts.tf` | **New.** S3 bucket `ecommerce-lambda-artifacts-<account>`. The zip is ~70 MB and Lambda only takes 50 MB directly, so it goes through S3. Old zips expire after 14 days. |
 | `infra/backend/services/payment.tf` | **New.** Log group, role `ecommerce-payment-lambda` (VPC access + read the 3 secrets), the function (Java 21, 2 GB, 30 s, SnapStart), alias `live`, a *lambda* target group, permission for the ALB to invoke it, and the `/api/payments/*` rule. 10 resources. |
-| `.github/workflows/backend-deploy.yml` | New `build-payment` job (in parallel with the Docker builds): `mvn package` ─▶ upload `payment-service/<sha>.zip`. The deploy job then publishes a new version. |
+| `.github/workflows/backend-deploy.yml` | **Reorganised** (fixes the *429 Too Many Requests* from Maven Central): ONE `mvn verify` runs the tests and builds every jar + the payment zip, with Maven's cache kept between runs and retries on 429/503. Then, in parallel: one small Docker image per ECS service from its finished jar, and the payment zip uploaded as `payment-service/<sha>.zip`. Then the deploy, which also publishes a new Lambda version. Before, each of the 5 image builds downloaded every library from Maven Central at the same time, which is what got rate-limited. |
+| `backend/Dockerfile.runtime` | **New.** Runtime-only image: just Java + the prebuilt `app.jar`. The original `Dockerfile` (Maven inside Docker) stays for docker compose. |
 
 ### What it costs
 
@@ -825,7 +826,8 @@ Actions > **Backend infrastructure** > layer `platform`, action `apply`.
 
 ```bash
 # 2. the code + Lambda (this push deploys)
-git add backend/payment-service infra/backend/services .github/workflows/backend-deploy.yml
+git rm -q .github/workflows/backend-ci.yml 2>/dev/null   # the deploy workflow runs the same tests
+git add backend/payment-service backend/Dockerfile.runtime infra/backend/services .github/workflows
 git commit -m "payment-service as a Lambda with SnapStart"
 git push
 ```
@@ -860,6 +862,25 @@ The Lambda's log shows
 ```bash
 aws logs tail /aws/lambda/ecommerce-payment --since 15m
 ```
+
+### Two problems we hit (fixed in this zip)
+
+- **product-service: "Too many connections" (MySQL error 1040).** A `db.t4g.micro` allows only
+  ~60 connections. Spring opens a pool of 10 per task by default, and a rolling deploy briefly
+  runs old + new tasks of every service. Now each ECS task uses at most 4
+  (`SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE`) and each Lambda instance 2. And because the
+  *old* tasks keep their pools of 10 until a deploy replaces them (which the full database
+  prevented), `infra/backend/data/rds.tf` now also raises MySQL's `max_connections` to 150 with
+  a parameter group. Switching parameter group needs one database reboot (~2 min).
+- **Lambda: "InsufficientRolePermissions".** IAM takes a few seconds to spread a new role's
+  permissions, and Lambda checked too early. Terraform now waits 20 s (`time_sleep`) between
+  attaching the permissions and creating the function. This adds the `hashicorp/time`
+  provider, so run `terraform init` in `infra/backend/services` once and commit the updated
+  `.terraform.lock.hcl`.
+- **Load balancer: "Lambda function ... is not in Active state".** With SnapStart a new version
+  stays *Pending* for a few minutes while the snapshot is made. Terraform now runs
+  `aws lambda wait published-version-active` before pointing the `live` alias (and the load
+  balancer) at it.
 
 ### GitHub role permissions
 

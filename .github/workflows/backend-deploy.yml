@@ -1,15 +1,16 @@
-# Builds the backend services into Docker images and deploys them to ECS.
+# Builds the backend and deploys it to ECS + Lambda.
 #
 #   push to main (backend/ or infra/backend/services/ changed)
-#     1. test     mvn verify (same as backend-ci.yml)
-#     2. build    one Docker image per ECS service, pushed to ECR as
-#                 ecommerce-backend:<service>-<short git sha>
-#                 + payment-service's Lambda zip, uploaded to S3 as
-#                 payment-service/<short git sha>.zip
+#     1. build    ONE Maven run: tests + every service's jar + payment's Lambda zip.
+#                 (Libraries are downloaded once and cached between runs, so the
+#                 image builds below never hit Maven Central: no more 429s.)
+#     2. images   one Docker image per ECS service from its jar, pushed to ECR as
+#                 ecommerce-backend:<service>-<short git sha>  (in parallel)
+#        payment  the Lambda zip, uploaded to S3 as payment-service/<sha>.zip
 #     3. deploy   save the sha in SSM (/ecommerce/backend/image-tag), then
-#                 terraform apply infra/backend/services, which rolls the
-#                 ECS services onto the new images and waits until healthy, and
-#                 publishes a new payment Lambda version (SnapStart).
+#                 terraform apply infra/backend/services: ECS rolls to the new
+#                 images and waits until healthy; a new payment Lambda version
+#                 is published (SnapStart).
 #
 # Manual run: Actions tab > "Backend deploy" > Run workflow.
 name: Backend deploy
@@ -35,29 +36,51 @@ concurrency:
 env:
   AWS_REGION: ${{ vars.AWS_REGION || secrets.AWS_REGION || 'us-east-1' }}
   ECR_REPOSITORY: ecommerce-backend
+  # If Maven Central says "429 Too Many Requests" (or 503), wait and retry
+  # instead of failing the build.
+  MAVEN_ARGS: >-
+    -B
+    -Daether.connector.http.retryHandler.count=5
+    -Daether.connector.http.retryHandler.serviceUnavailable=429,503
 
 jobs:
-  test:
-    name: Test
+  build:
+    name: Test and build
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
     steps:
       - uses: actions/checkout@v5
 
+      - name: Short commit id
+        id: tag
+        run: echo "tag=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      # cache: maven keeps ~/.m2 between runs, so most runs download nothing.
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
           cache: maven
 
-      - name: Build and run tests
-        run: mvn -B verify
+      # Runs the tests and produces <service>/target/app.jar for every service,
+      # plus payment-service/target/payment-lambda.zip.
+      - name: Test and package
+        working-directory: backend
+        run: mvn verify
 
-  build:
-    name: Build ${{ matrix.service }}
-    needs: test
+      - name: Keep the build for the next jobs
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-build
+          retention-days: 1
+          path: |
+            backend/*/target/app.jar
+            backend/payment-service/target/payment-lambda.zip
+
+  images:
+    name: Image ${{ matrix.service }}
+    needs: build
     runs-on: ubuntu-latest
     strategy:
       # The services that run on ECS. Add one here when it's added to
@@ -69,14 +92,13 @@ jobs:
           - product-service
           - cart-service
           - order-service
-    outputs:
-      tag: ${{ steps.tag.outputs.tag }}
     steps:
       - uses: actions/checkout@v5
 
-      - name: Short commit id
-        id: tag
-        run: echo "tag=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v8
+        with:
+          name: backend-build
+          path: backend
 
       - name: Log in to AWS
         uses: aws-actions/configure-aws-credentials@v6
@@ -89,15 +111,20 @@ jobs:
         uses: aws-actions/amazon-ecr-login@v2
 
       # Tags are immutable, so a re-run of the same commit would fail to push.
-      # If this exact image is already there, skip the build.
-      - name: Already built?
+      # If this exact image is already there, skip it.
+      - name: Already pushed?
         id: exists
         run: |
           if aws ecr describe-images --repository-name "$ECR_REPOSITORY" \
-               --image-ids imageTag="${{ matrix.service }}-${{ steps.tag.outputs.tag }}" >/dev/null 2>&1; then
+               --image-ids imageTag="${{ matrix.service }}-${{ needs.build.outputs.tag }}" >/dev/null 2>&1; then
             echo "found=true" >> "$GITHUB_OUTPUT"
-            echo "Image already in ECR, skipping build."
+            echo "Image already in ECR, skipping."
           fi
+
+      # The image needs only this one jar, so build from a folder holding just it.
+      - name: Stage the jar
+        if: steps.exists.outputs.found != 'true'
+        run: mkdir image && cp backend/${{ matrix.service }}/target/app.jar image/app.jar
 
       - name: Set up Docker Buildx
         if: steps.exists.outputs.found != 'true'
@@ -107,26 +134,21 @@ jobs:
         if: steps.exists.outputs.found != 'true'
         uses: docker/build-push-action@v7
         with:
-          context: backend
-          file: backend/Dockerfile
-          build-args: SERVICE=${{ matrix.service }}
+          context: image
+          file: backend/Dockerfile.runtime
           platforms: linux/amd64
           push: true
-          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ matrix.service }}-${{ steps.tag.outputs.tag }}
-          # Reuse unchanged layers from earlier runs (Maven downloads etc.).
-          cache-from: type=gha,scope=${{ matrix.service }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ matrix.service }}-${{ needs.build.outputs.tag }}
 
-  build-payment:
-    name: Build payment-service (Lambda)
-    needs: test
+  payment:
+    name: Upload payment Lambda
+    needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-
-      - name: Short commit id
-        id: tag
-        run: echo "tag=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v8
+        with:
+          name: backend-build
+          path: backend
 
       - name: Log in to AWS
         uses: aws-actions/configure-aws-credentials@v6
@@ -134,40 +156,19 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Where to upload
-        id: s3
+      - name: Upload to S3 (skipped if this commit's zip is already there)
         run: |
           account=$(aws sts get-caller-identity --query Account --output text)
-          echo "uri=s3://ecommerce-lambda-artifacts-${account}/payment-service/${{ steps.tag.outputs.tag }}.zip" >> "$GITHUB_OUTPUT"
-
-      - name: Already uploaded?
-        id: exists
-        run: |
-          if aws s3 ls "${{ steps.s3.outputs.uri }}" >/dev/null 2>&1; then
-            echo "found=true" >> "$GITHUB_OUTPUT"
-            echo "Zip already in S3, skipping build."
+          uri="s3://ecommerce-lambda-artifacts-${account}/payment-service/${{ needs.build.outputs.tag }}.zip"
+          if aws s3 ls "$uri" >/dev/null 2>&1; then
+            echo "Zip already in S3, skipping."
+          else
+            aws s3 cp backend/payment-service/target/payment-lambda.zip "$uri"
           fi
-
-      - uses: actions/setup-java@v5
-        if: steps.exists.outputs.found != 'true'
-        with:
-          distribution: temurin
-          java-version: 17
-          cache: maven
-
-      # Tests already ran in the test job. Produces target/payment-lambda.zip.
-      - name: Build the Lambda zip
-        if: steps.exists.outputs.found != 'true'
-        working-directory: backend
-        run: mvn -B -q -pl payment-service -am package -DskipTests
-
-      - name: Upload to S3
-        if: steps.exists.outputs.found != 'true'
-        run: aws s3 cp backend/payment-service/target/payment-lambda.zip "${{ steps.s3.outputs.uri }}"
 
   deploy:
     name: Deploy to ECS + Lambda
-    needs: [build, build-payment]
+    needs: [build, images, payment]
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -205,8 +206,8 @@ jobs:
       - name: terraform plan
         run: terraform plan -input=false -out=tfplan
 
-      # Waits until the new tasks pass their health checks (can take ~3-5 min).
-      # A new payment Lambda version takes ~2 min more (SnapStart snapshot).
+      # Waits until the new tasks pass their health checks (~3-5 min). A new
+      # payment Lambda version takes ~2 min more (SnapStart snapshot).
       - name: terraform apply
         run: terraform apply -input=false tfplan
 

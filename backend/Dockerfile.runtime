@@ -1,0 +1,18 @@
+# Runtime-only image, used by .github/workflows/backend-deploy.yml.
+#
+# The workflow compiles every service ONCE with Maven (one download of all the
+# libraries, cached between runs), copies one service's jar into an empty
+# folder next to app.jar, and builds the image from that folder:
+#   mkdir image && cp auth-service/target/app.jar image/
+#   docker build -f Dockerfile.runtime image
+# so no image build talks to Maven Central at all.
+#
+# The normal Dockerfile (builds inside Docker) is still what docker compose uses.
+
+FROM eclipse-temurin:17-jre
+WORKDIR /app
+RUN useradd --system --uid 10001 app
+COPY app.jar app.jar
+USER app
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=75"
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]

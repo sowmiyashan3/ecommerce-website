@@ -85,6 +85,12 @@ resource "aws_ecs_task_definition" "service" {
       ADMIN_EMAILS         = var.admin_emails
       AWS_ENABLED          = "false" # order + product switch it on in aws_access.tf
       AWS_REGION           = var.region
+      # Small database connection pools. The db.t4g.micro allows only ~60
+      # connections in total, and Spring's default is 10 per task: 5 services,
+      # doubled while a rolling deploy runs old and new tasks side by side,
+      # ran it out ("Too many connections"). 4 each is plenty for this traffic.
+      SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE = "4"
+      SPRING_DATASOURCE_HIKARI_MINIMUMIDLE     = "1"
       }, lookup(local.aws_env, each.key, {})) : { name = k, value = v }
     ]
 

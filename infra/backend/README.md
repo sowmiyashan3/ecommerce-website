@@ -8,8 +8,8 @@ own Terraform state file, so you can apply and destroy them one at a time.
 | 1 | `network` | VPC, 2 AZs, public / app / data subnets, internet gateway, one NAT gateway | done |
 | 2 | `data` | RDS MySQL (password in Secrets Manager), DynamoDB `OrderStatus` | done |
 | 3 | `platform` | ECR repo, ECS Fargate cluster, load balancer, JWT + internal API key secrets, Cloud Map | done |
-| 4 | `services` | auth + product on ECS with `/api/<svc>/*` load balancer rules, and the build + deploy workflow | **this step** |
-| 4b | `services` | add cart / user / order | next |
+| 4 | `services` | auth + product on ECS with `/api/<svc>/*` load balancer rules, and the build + deploy workflow | done |
+| 4b | `services` | add user / cart / order | **this step** |
 | 5 | events + payment | the existing `infra/events`, payment as a Lambda with SnapStart | |
 | 6 | chat | chat-service with Bedrock | |
 | 7 | frontend move | React on S3 + CloudFront, `/api/*` routed to the load balancer, then remove the EC2 | |
@@ -553,6 +553,79 @@ aws ecs execute-command --cluster ecommerce --task "$TASK" --container product-s
 Nothing to change. PowerUserAccess covers ECR pushes, ECS, CloudWatch Logs, Cloud Map and SSM
 parameters; the task roles are named `ecommerce-*-task`, which the bootstrap's IAM policy
 allows (including `iam:PassRole`, which ECS needs to give the roles to tasks).
+
+---
+
+## Step 4b: user, cart and order services
+
+Same layer, same workflow, three more services. Nothing new to learn here: that's the payoff
+of describing services as a list. The whole change is:
+
+| File | Change |
+|------|--------|
+| `infra/backend/services/services.tf` | 3 new entries: `user-service` (8082, `/api/users`), `cart-service` (8084, `/api/cart`), `order-service` (8085, `/api/orders`) |
+| `.github/workflows/backend-deploy.yml` | the same 3 names added to the build list |
+
+Terraform creates the same 8 things for each (log group, task role, policy, task definition,
+target group, load balancer rule, Cloud Map name, ECS service): **24 to add**.
+
+How they talk to each other (all through `*.ecommerce.local`, never through the load balancer):
+
+```
+  order-service ──▶ product-service.ecommerce.local:8083   (prices, stock check)
+       └────────▶ user-service.ecommerce.local:8082        (addresses)
+  cart-service  ──▶ product-service.ecommerce.local:8083
+  user-service  ──▶ auth-service.ecommerce.local:8081
+```
+
+order-service still has `AWS_ENABLED=false` for now: "order placed" events are only logged and
+the `OrderStatus` history isn't written yet. The events step switches it on (SNS topic +
+DynamoDB permissions in its task role) together.
+
+**Cost:** 3 more tasks, ~$1.80/day, so the running total is about **$5.55 a day**.
+
+### Run it
+
+```bash
+cd ~/Documents/Projects/ecommerce-website
+unzip -o ~/Downloads/step-4b.zip
+cd infra/backend/services && terraform plan     # expect: Plan: 24 to add, 0 to change
+cd ../../..
+git add infra/backend .github/workflows
+git commit -m "Backend services: user, cart and order on ECS"
+git push
+```
+
+The push runs **Backend deploy** again: all 5 images are built for the new commit (the 2 old
+services get a new tag too, so they roll to the new image with no visible change). ~10 minutes.
+
+### Check it worked
+
+```bash
+cd ~/Documents/Projects/ecommerce-website/infra/backend/services
+terraform output health_checks
+API=$(terraform output -raw api_url)
+for s in auth users products cart orders; do echo -n "$s: "; curl -s -o /dev/null -w '%{http_code}\n' "$API/api/$s/health"; done
+```
+
+All five should print `200`.
+
+Then the real end-to-end test, as a logged-in user (uses `jq`; `sudo apt install jq` if needed):
+
+```bash
+LOGIN=$(curl -s -X POST "$API/api/auth/login" -H 'Content-Type: application/json' \
+  -d '{"email":"test@example.com","password":"Test@12345"}')
+TOKEN=$(echo "$LOGIN" | jq -r .accessToken)
+USER_ID=$(echo "$LOGIN" | jq -r .user.id)
+echo "user $USER_ID, token ${TOKEN:0:20}..."
+
+curl -s "$API/api/users/$USER_ID/profile" -H "Authorization: Bearer $TOKEN"; echo
+curl -s "$API/api/cart/$USER_ID"          -H "Authorization: Bearer $TOKEN"; echo
+curl -s "$API/api/orders/user/$USER_ID"   -H "Authorization: Bearer $TOKEN"; echo
+```
+
+A `401` means the token didn't come through; a `500` means look at that service's log:
+`aws logs tail /ecs/ecommerce/order-service --since 15m`.
 
 ---
 

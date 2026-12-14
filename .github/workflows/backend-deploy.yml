@@ -62,7 +62,10 @@ jobs:
       matrix:
         service:
           - auth-service
+          - user-service
           - product-service
+          - cart-service
+          - order-service
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:

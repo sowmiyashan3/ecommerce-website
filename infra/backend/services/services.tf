@@ -21,11 +21,35 @@ locals {
       cpu      = 512
       memory   = 1024
     }
+    user-service = {
+      port     = 8082
+      path     = "/api/users"
+      database = "thangamart_user"
+      priority = 20
+      cpu      = 512
+      memory   = 1024
+    }
     product-service = {
       port     = 8083
       path     = "/api/products"
       database = "thangamart_product"
       priority = 30
+      cpu      = 512
+      memory   = 1024
+    }
+    cart-service = {
+      port     = 8084
+      path     = "/api/cart"
+      database = "thangamart_cart"
+      priority = 40
+      cpu      = 512
+      memory   = 1024
+    }
+    order-service = {
+      port     = 8085
+      path     = "/api/orders"
+      database = "thangamart_order"
+      priority = 50
       cpu      = 512
       memory   = 1024
     }

@@ -56,7 +56,7 @@ const Footer = () => (
       </div>
 
       <div className="mt-10 flex flex-col items-center justify-between gap-2 border-t border-lavender-100 pt-6 text-sm text-ink-500 sm:flex-row">
-        <p>© 2026 T-mart. All rights reserved.</p>
+        <p>© T-mart 2026</p>
         <p className="flex items-center gap-1">
           Made with <Heart size={14} className="fill-blush-400 text-blush-400" /> for happy shoppers
         </p>

@@ -13,7 +13,8 @@ own Terraform state file, so you can apply and destroy them one at a time.
 | 5 | `events` | order events: SNS topic, SQS queues, confirmation-email Lambda; order + product switched to AWS | done |
 | 5b | `services` + code | payment-service as a Lambda with SnapStart behind the load balancer | done |
 | 6 | `services` + code | chat-service on ECS, calling Claude (Sonnet 4.6) on Amazon Bedrock via the Converse API | done |
-| 7 | `frontend` | React on private S3 + CloudFront (HTTPS), `/api/*` routed to the load balancer, load balancer closed to everyone but CloudFront | **this step** |
+| 7 | `frontend` | React on private S3 + CloudFront (HTTPS), `/api/*` routed to the load balancer, load balancer closed to everyone but CloudFront | done |
+| 8 | `eks` + `services` | the six services move from ECS Fargate to Kubernetes (EKS Auto Mode), installed with a Helm chart | **this step** |
 
 Everything we run lives in **private** subnets. The only things with public IPs
 are the load balancer and the NAT gateway, which is how companies do it. After step 7
@@ -1118,6 +1119,179 @@ Nothing to change: PowerUserAccess covers CloudFront, S3 and SSM.
 
 ---
 
+## Step 8: from ECS to Kubernetes (`infra/backend/eks` + Helm)
+
+### The picture
+
+```
+ Browser ─▶ CloudFront ─▶ ALB (unchanged: same listener, same path rules, same target groups)
+                            │  target groups now filled by EKS instead of ECS
+                            ▼
+   ┌──────── EKS cluster "ecommerce" (Auto Mode), app subnets (private) ────────┐
+   │ namespace ecommerce                                                         │
+   │   Deployment auth-service ─ pod(s)     Service auth-service:8081            │
+   │   Deployment user-service ─ pod(s)     Service user-service:8082   ...      │
+   │   TargetGroupBinding per service: "put this Service's pods in that TG"      │
+   │   Secret backend-secrets (JWT, internal key, DB login)                      │
+   │   ServiceAccounts: order/product/chat get an IAM role (Pod Identity)        │
+   └─────────────────────────────────────────────────────────────────────────────┘
+        │ RDS, DynamoDB, SNS/SQS, Bedrock: all unchanged
+   payment Lambda: unchanged, now calls the services through CloudFront
+```
+
+**What stays:** VPC, RDS, DynamoDB, SNS/SQS, ECR (same images, same `<service>-<sha>` tags),
+the ALB and its rules, CloudFront, the payment Lambda, the deploy workflow's flow (build →
+push → SSM tag → `terraform apply` in `services`).
+
+**What changes:** ECS services, task definitions, task roles and Cloud Map names are
+replaced by Kubernetes objects. The ECS cluster, Cloud Map namespace and execution role in
+`platform` stay but sit unused (they cost nothing).
+
+### Words you'll meet
+
+| Kubernetes | What it is | ECS equivalent |
+|---|---|---|
+| **Pod** | one running copy of a service's container | task |
+| **Deployment** | keeps N pods running, rolls them over to a new image | ECS service |
+| **Service** | stable name + port inside the cluster (`http://order-service:8085`) | Cloud Map name |
+| **ServiceAccount** | identity of a pod; Pod Identity maps it to an IAM role | task role |
+| **Secret** | values handed to pods as env vars | `secrets` in the task definition |
+| **TargetGroupBinding** | "register this Service's pods in that ALB target group" | `load_balancer` block |
+| **Helm chart** | a folder of templated YAML (`k8s/ecommerce-backend`), installed as one "release" | — |
+| **Auto Mode** | AWS runs nodes, DNS, networking, the LB controller; it starts EC2 nodes when pods need room | Fargate |
+
+### Why these choices (lean)
+
+- **Auto Mode**, not managed node groups: no node groups to size or patch, no add-ons or
+  Helm charts for the load balancer controller to install. Nodes come and go with the pods.
+- **The ALB stays in Terraform.** Kubernetes only fills in the targets (TargetGroupBinding),
+  so CloudFront, the path rules and the payment Lambda rule don't change at all.
+- **Helm, installed by Terraform** (`helm_release` in `services/kubernetes.tf`): the YAML is
+  real Kubernetes you can read in `k8s/`, and deploys still happen with one `terraform apply`.
+- **Secrets:** Terraform reads them from Secrets Manager and puts them in one Kubernetes
+  Secret. A company would usually use the External Secrets Operator instead; for a few days,
+  this is simpler.
+- **Pod Identity** for AWS access (order → SNS/DynamoDB, product → SQS, chat → Bedrock):
+  same inline policies as before, on roles `ecommerce-<svc>-pod`.
+- **No CloudWatch logs** for pods: use `kubectl logs` (below). Fewer moving parts.
+
+### What changes
+
+| File | Change |
+|------|--------|
+| `infra/backend/eks/` (new layer) | cluster `ecommerce` (Kubernetes 1.37, Auto Mode, private subnets, standard support only), roles `ecommerce-eks-cluster` + `ecommerce-eks-node` (AWS-managed policies only), admin access for the GitHub role and your IAM user, firewall rule ALB → pods on 8081-8087 |
+| `k8s/ecommerce-backend/` (new Helm chart) | per service: Deployment (startup/readiness/liveness probes on `/api/<svc>/health`, 250m CPU / 768Mi requested, 1Gi limit), Service, ServiceAccount, TargetGroupBinding; one Secret |
+| `infra/backend/services/kubernetes.tf` (new) | the Helm release, with all values (image tag, env, target group ARNs, secrets) |
+| `infra/backend/services/target_groups.tf` (new) | target groups + rules, moved out of `ecs_service.tf`, now tagged `eks:eks-cluster-name` (Auto Mode only touches tagged ones) |
+| `infra/backend/services/pod_identity.tf` (was `aws_access.tf`) | pod roles + Pod Identity associations |
+| `infra/backend/services/ecs_service.tf`, `aws_access.tf` | **delete** |
+| `services.tf`, `payment.tf`, `lookup.tf`, `variables.tf`, `versions.tf` | Kubernetes service URLs; Lambda calls through CloudFront; `replicas` replaces `desired_count`/`use_fargate_spot`; Helm provider |
+| `.github/workflows/backend-infra.yml` | layer `eks`; GitHub variable `EKS_ADMIN_ARN` → your kubectl access |
+| `.github/workflows/backend-deploy.yml` | also runs on `k8s/**`; summary shows `kubectl get pods` |
+
+### What it costs
+
+| Thing | Price | Per day |
+|---|---|---|
+| EKS cluster (control plane) | $0.10/hour | $2.40 |
+| Auto Mode nodes (EC2, ~1-2 small instances for 6 pods) + Auto Mode fee (~12% on top) | depends on what it picks | ~$3-5 |
+| 6 Fargate tasks | gone | −$3.60 |
+
+So roughly **+$3 a day** over ECS, about **$9 a day** in total. The NAT gateway, ALB, RDS
+and CloudFront are unchanged.
+
+### Before you start (once)
+
+```bash
+sudo snap install kubectl --classic              # kubectl on Ubuntu
+aws sts get-caller-identity --query Arn --output text   # your IAM user ARN
+```
+
+In GitHub: Settings > Secrets and variables > Actions > **Variables** > New variable
+`EKS_ADMIN_ARN` = that ARN (a variable or a secret both work).
+
+### Run it (two pushes)
+
+The deploy workflow runs on every push to `infra/backend/services`, and it needs the
+cluster to exist. So the cluster goes first.
+
+**1. The cluster:**
+
+```bash
+cd ~/Documents/Projects/ecommerce-website
+unzip -o ~/Downloads/step-8.zip
+cd infra/backend/eks
+terraform init -backend-config="bucket=ecommerce-tfstate-$(aws sts get-caller-identity --query Account --output text)"
+terraform plan -var admin_user_arn="$(aws sts get-caller-identity --query Arn --output text)"   # expect: 16 to add
+cd ../../..
+git add infra/backend/eks .github/workflows/backend-infra.yml
+git commit -m "EKS cluster (Auto Mode)"
+git push
+```
+
+Then Actions > Backend infrastructure > layer **`eks`**, `apply` (~10-15 minutes). Check it:
+
+```bash
+aws eks update-kubeconfig --region us-east-1 --name ecommerce
+kubectl get nodes        # "No resources found": right, Auto Mode starts nodes only when pods need them
+kubectl get ns
+```
+
+**2. The services move over:**
+
+```bash
+git rm -q infra/backend/services/ecs_service.tf infra/backend/services/aws_access.tf
+cd infra/backend/services && terraform init -upgrade -backend-config="bucket=ecommerce-tfstate-$(aws sts get-caller-identity --query Account --output text)" >/dev/null
+terraform plan     # ECS services, task definitions, task roles, Cloud Map names and log groups destroyed;
+                   # pod roles, Pod Identity associations and the Helm release added; target groups tagged
+cd ../../..
+git add -A infra/backend/services k8s .github/workflows/backend-deploy.yml infra/backend/README.md
+git commit -m "Backend services on EKS with Helm"
+git push
+```
+
+Backend deploy builds the images and applies `services`. Expect a few minutes of errors on the
+site while the ECS tasks stop and the first node + pods start (~5-8 minutes in total).
+
+### Check it worked
+
+```bash
+kubectl get nodes                                  # 1-2 nodes, started by Auto Mode
+kubectl get pods -n ecommerce                      # 6 pods, all 1/1 Running
+kubectl get svc,targetgroupbinding -n ecommerce
+aws elbv2 describe-target-health --target-group-arn \
+  "$(aws elbv2 describe-target-groups --names ecommerce-auth --query 'TargetGroups[0].TargetGroupArn' --output text)" \
+  --query 'TargetHealthDescriptions[].TargetHealth.State'   # ["healthy"]
+SITE=$(cd infra/backend/frontend && terraform output -raw site_url)
+curl -s "$SITE/api/products/health"; echo
+```
+
+Then use the site: log in, cart, checkout, chatbot.
+
+### Everyday kubectl
+
+```bash
+kubectl logs -n ecommerce deploy/order-service --tail=50 -f     # an app's log (Ctrl+C to stop)
+kubectl describe pod -n ecommerce -l app.kubernetes.io/name=chat-service   # why a pod won't start (Events at the bottom)
+kubectl exec -n ecommerce -it deploy/cart-service -- sh          # a shell inside the pod
+kubectl rollout restart -n ecommerce deploy/product-service      # restart one service
+kubectl scale -n ecommerce deploy/product-service --replicas=2   # temporary; the next deploy resets it (use var.replicas)
+helm list -n ecommerce                                           # the release and its revision (needs helm: sudo snap install helm --classic)
+```
+
+**If a deploy fails:** Helm waits up to 15 minutes for all pods to be ready and otherwise rolls
+back to the previous release (like the ECS circuit breaker). `kubectl get pods -n ecommerce`
+shows which one; `kubectl logs` / `describe` show why. A pod stuck in `Pending` for more than a
+few minutes usually means Auto Mode couldn't start a node: `kubectl get events -n ecommerce`.
+
+### GitHub role permissions
+
+Nothing to add. PowerUserAccess covers EKS, and the role may create `ecommerce-*` roles and
+attach AWS-managed policies to them (that's all the cluster and node roles use). EKS creates
+its service-linked role by itself on first use.
+
+---
+
 ## Teardown (after your 2-3 days)
 
 Destroy layers in **reverse order**, network last. A layer can't be removed while
@@ -1125,7 +1299,7 @@ something from a later layer still sits in it (e.g. AWS refuses to delete a subn
 still has a load balancer or a database in it).
 
 ```
-frontend -> services (chat, payment and the rest go together) -> events -> platform -> data -> network
+frontend -> services (all six + payment) -> eks -> events -> platform -> data -> network
 ```
 
 For each layer, either Actions > Backend infrastructure > layer, action `destroy`, confirm
@@ -1136,7 +1310,9 @@ cd infra/backend/<layer>
 terraform destroy
 ```
 
-That means `frontend`, then `services`, then `events`, then `platform`, then `data`, then `network`.
+That means `frontend`, then `services`, then `eks`, then `events`, then `platform`, then `data`, then `network`.
+Destroy `services` before `eks`: it uninstalls the Helm release while the cluster can still clean up
+the target groups. Destroying `eks` takes ~10-15 minutes; Auto Mode's nodes are terminated with it.
 Destroying `frontend` takes ~5-10 minutes (CloudFront must switch the distribution off at every edge
 before deleting it) and empties the bucket for you. Destroying `platform` also
 deletes the ECR repo with its images and the two secrets immediately (no 7-day waiting period). Destroying
@@ -1155,6 +1331,8 @@ aws ecs list-services --cluster ecommerce 2>/dev/null
 aws sns list-topics --query 'Topics[].TopicArn' | grep ecommerce
 aws sqs list-queues --queue-name-prefix ecommerce
 aws cloudfront list-distributions --query 'DistributionList.Items[].DomainName'
+aws eks list-clusters --query clusters
+aws ec2 describe-instances --filters Name=tag:eks:eks-cluster-name,Values=ecommerce Name=instance-state-name,Values=running,pending --query 'Reservations[].Instances[].InstanceId'
 aws s3 ls | grep ecommerce          # only the tfstate bucket should be left
 ```
 

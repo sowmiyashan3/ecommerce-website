@@ -10,16 +10,10 @@ variable "project" {
   default     = "ecommerce"
 }
 
-variable "desired_count" {
-  description = "How many copies (tasks) of each service to run. 1 is enough for testing; a company runs at least 2, one per AZ."
+variable "replicas" {
+  description = "How many pods of each service to run. 1 is enough for testing; a company runs at least 2, spread over AZs."
   type        = number
   default     = 1
-}
-
-variable "use_fargate_spot" {
-  description = "true = run on Fargate Spot (~70% cheaper, but AWS may stop a task with 2 minutes' warning; ECS then starts a new one)."
-  type        = bool
-  default     = false
 }
 
 variable "cors_allowed_origins" {
@@ -41,7 +35,7 @@ variable "admin_emails" {
 }
 
 variable "bedrock_model_id" {
-  description = "The Claude model chat-service calls on Amazon Bedrock (an inference profile ID: us. = runs in US regions only). Must support tool use. Empty = the default in aws_access.tf. The workflows fill it from the GitHub variable BEDROCK_MODEL_ID."
+  description = "The Claude model chat-service calls on Amazon Bedrock (an inference profile ID: us. = runs in US regions only). Must support tool use. Empty = the default in pod_identity.tf. The workflows fill it from the GitHub variable BEDROCK_MODEL_ID."
   type        = string
   default     = ""
 }

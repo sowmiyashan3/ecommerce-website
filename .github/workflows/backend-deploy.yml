@@ -1,4 +1,4 @@
-# Build the backend and deploy it to ECS and Lambda
+# Build the backend and deploy it to EKS (Helm, via Terraform) and Lambda
 name: Backend deploy
 
 on:
@@ -7,6 +7,7 @@ on:
     paths:
       - "backend/**"
       - "infra/backend/services/**"
+      - "k8s/**"
       - ".github/workflows/backend-deploy.yml"
   workflow_dispatch:
 
@@ -22,7 +23,7 @@ concurrency:
 env:
   AWS_REGION: ${{ vars.AWS_REGION || secrets.AWS_REGION || 'us-east-1' }}
   ECR_REPOSITORY: ecommerce-backend
-  # Chatbot model from repo variable (default is in aws_access.tf)
+  # Chatbot model from repo variable (default is in pod_identity.tf)
   TF_VAR_bedrock_model_id: ${{ vars.BEDROCK_MODEL_ID }}
   # Retry if Maven Central rate limits us
   MAVEN_ARGS: >-
@@ -152,7 +153,7 @@ jobs:
           fi
 
   deploy:
-    name: Deploy to ECS + Lambda
+    name: Deploy to EKS + Lambda
     needs: [build, images, payment]
     runs-on: ubuntu-latest
     defaults:
@@ -191,15 +192,18 @@ jobs:
       - name: terraform plan
         run: terraform plan -input=false -out=tfplan
 
-      # Waits for tasks to be healthy (takes a few minutes)
+      # Helm waits until every pod is ready (a few minutes); rolls back if not
       - name: terraform apply
         run: terraform apply -input=false tfplan
 
       - name: Summary
         run: |
+          aws eks update-kubeconfig --region "$AWS_REGION" --name ecommerce >/dev/null
           {
             echo "### Deployed ${{ needs.build.outputs.tag }}"
             echo '```'
             terraform output
+            echo
+            kubectl get pods -n ecommerce -o wide
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

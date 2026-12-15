@@ -1,0 +1,66 @@
+# One Deployment per service: keeps `replicas` pods running and replaces them
+# one by one when the image changes (rolling update, like ECS did).
+{{- range $name, $svc := .Values.services }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "svc.labels" (dict "name" $name) | nindent 4 }}
+spec:
+  replicas: {{ $.Values.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $name }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0 # start the new pod before stopping the old one
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        {{- include "svc.labels" (dict "name" $name) | nindent 8 }}
+    spec:
+      serviceAccountName: {{ $name }}
+      terminationGracePeriodSeconds: 40
+      containers:
+        - name: app
+          image: "{{ $.Values.image.repository }}:{{ $name }}-{{ $.Values.image.tag }}"
+          ports:
+            - name: http
+              containerPort: {{ $svc.port }}
+          # Service-specific settings win over the shared ones (commonEnv).
+          {{- $env := merge (dict "SERVER_PORT" (toString $svc.port)) ($svc.env | default dict) $.Values.commonEnv }}
+          env:
+            {{- range $key, $value := $env }}
+            - name: {{ $key }}
+              value: {{ $value | quote }}
+            {{- end }}
+          envFrom:
+            - secretRef:
+                name: backend-secrets
+          resources:
+            {{- toYaml $.Values.resources | nindent 12 }}
+          # Spring Boot needs ~1 minute to start: allow up to 5 minutes.
+          startupProbe:
+            httpGet:
+              path: {{ $svc.path }}/health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 30
+          # Only send traffic once it answers.
+          readinessProbe:
+            httpGet:
+              path: {{ $svc.path }}/health
+              port: http
+            periodSeconds: 10
+          # Restart it if it hangs.
+          livenessProbe:
+            httpGet:
+              path: {{ $svc.path }}/health
+              port: http
+            periodSeconds: 20
+            failureThreshold: 3
+{{- end }}

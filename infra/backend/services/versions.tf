@@ -2,6 +2,11 @@ terraform {
   required_version = ">= 1.10"
 
   required_providers {
+    # Installs the Kubernetes chart in k8s/ecommerce-backend (kubernetes.tf).
+    helm = {
+      source  = "hashicorp/helm"
+      version = "~> 3.0"
+    }
     aws = {
       source  = "hashicorp/aws"
       version = "~> 6.0"

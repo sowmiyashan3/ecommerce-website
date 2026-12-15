@@ -16,10 +16,6 @@ data "aws_db_instance" "mysql" {
   db_instance_identifier = "${var.project}-mysql"
 }
 
-data "aws_ecs_cluster" "main" {
-  cluster_name = var.project
-}
-
 data "aws_ecr_repository" "backend" {
   name = "${var.project}-backend"
 }
@@ -33,13 +29,10 @@ data "aws_lb_listener" "http" {
   port              = 80
 }
 
+# The payment Lambda still wears this security group.
 data "aws_security_group" "tasks" {
   name   = "${var.project}-ecs-tasks"
   vpc_id = data.aws_vpc.backend.id
-}
-
-data "aws_iam_role" "ecs_execution" {
-  name = "${var.project}-ecs-execution"
 }
 
 data "aws_secretsmanager_secret" "jwt" {
@@ -50,12 +43,25 @@ data "aws_secretsmanager_secret" "internal_api_key" {
   name = "${var.project}/internal-api-key"
 }
 
-data "aws_service_discovery_dns_namespace" "main" {
-  name = "${var.project}.local"
-  type = "DNS_PRIVATE"
-}
-
 # Image tag the deploy workflow saved in SSM
 data "aws_ssm_parameter" "image_tag" {
   name = "/${var.project}/backend/image-tag"
+}
+
+# The EKS cluster (eks layer)
+data "aws_eks_cluster" "main" {
+  name = var.project
+}
+
+# Secret values, handed to the pods as a Kubernetes Secret (kubernetes.tf).
+data "aws_secretsmanager_secret_version" "jwt" {
+  secret_id = data.aws_secretsmanager_secret.jwt.id
+}
+
+data "aws_secretsmanager_secret_version" "internal_api_key" {
+  secret_id = data.aws_secretsmanager_secret.internal_api_key.id
+}
+
+data "aws_secretsmanager_secret_version" "db" {
+  secret_id = data.aws_db_instance.mysql.master_user_secret[0].secret_arn
 }

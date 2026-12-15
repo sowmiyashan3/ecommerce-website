@@ -91,7 +91,7 @@ resource "aws_lambda_function" "payment" {
   }
 
   environment {
-    variables = merge(local.service_urls, {
+    variables = merge(local.lambda_service_urls, {
       DB_URL               = "jdbc:mysql://${data.aws_db_instance.mysql.address}:${data.aws_db_instance.mysql.port}/thangamart_payment?createDatabaseIfNotExist=true"
       CORS_ALLOWED_ORIGINS = local.cors_allowed_origins
       AWS_ENABLED          = "false" # payment events are just logged

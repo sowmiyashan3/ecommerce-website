@@ -1,0 +1,41 @@
+# Defaults for local `helm template` runs. Terraform (infra/backend/services/
+# kubernetes.tf) passes the real values: image tag, database address, target
+# group ARNs, secrets. Everything here is overridden there.
+
+image:
+  repository: 123456789012.dkr.ecr.us-east-1.amazonaws.com/ecommerce-backend
+  tag: local # each service runs <service>-<tag>, e.g. auth-service-3f2a91c
+
+replicas: 1
+
+# Per pod. Requests = what the scheduler reserves on a node; the memory limit
+# is a hard cap (the JVM uses 75% of it, see backend/Dockerfile.runtime).
+resources:
+  requests:
+    cpu: 250m
+    memory: 768Mi
+  limits:
+    memory: 1Gi
+
+# Settings every service gets.
+commonEnv:
+  AWS_REGION: us-east-1
+  AWS_ENABLED: "false"
+  SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: "4"
+  SPRING_DATASOURCE_HIKARI_MINIMUMIDLE: "1"
+
+# One entry per service. targetGroupArn: the ALB target group (made by
+# Terraform) that this service's pods are registered in.
+services:
+  auth-service:
+    port: 8081
+    path: /api/auth
+    env: {}
+    targetGroupArn: ""
+
+# The four secrets, put into one Kubernetes Secret.
+secrets:
+  JWT_SECRET: change-me
+  INTERNAL_API_KEY: change-me
+  DB_USERNAME: change-me
+  DB_PASSWORD: change-me

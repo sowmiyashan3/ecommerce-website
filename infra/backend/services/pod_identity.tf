@@ -3,7 +3,11 @@ locals {
   bedrock_model_id = coalesce(var.bedrock_model_id, "us.anthropic.claude-sonnet-4-6")
 }
 
-# AWS permissions for order, product and chat services
+# ---------------------------------------------------------------------------
+# AWS permissions for order, product and chat pods, via EKS Pod Identity:
+#   IAM role ecommerce-<svc>-pod  <-- association -->  ServiceAccount <svc>
+# The AWS SDK in the pod picks up the role's credentials by itself; no keys.
+# ---------------------------------------------------------------------------
 
 data "aws_sns_topic" "order_placed" {
   name = "${var.project}-order-placed"
@@ -18,7 +22,7 @@ data "aws_dynamodb_table" "order_status" {
 }
 
 locals {
-  # Extra environment variables, merged over the defaults in ecs_service.tf.
+  # Extra environment variables for these services (kubernetes.tf).
   aws_env = {
     order-service = {
       AWS_ENABLED            = "true"
@@ -58,18 +62,6 @@ data "aws_iam_policy_document" "product_service" {
   }
 }
 
-resource "aws_iam_role_policy" "order_service_aws" {
-  name   = "aws-access"
-  role   = aws_iam_role.task["order-service"].id
-  policy = data.aws_iam_policy_document.order_service.json
-}
-
-resource "aws_iam_role_policy" "product_service_aws" {
-  name   = "aws-access"
-  role   = aws_iam_role.task["product-service"].id
-  policy = data.aws_iam_policy_document.product_service.json
-}
-
 # chat-service can call this one model (any US region)
 data "aws_iam_policy_document" "chat_service" {
   statement {
@@ -82,8 +74,42 @@ data "aws_iam_policy_document" "chat_service" {
   }
 }
 
-resource "aws_iam_role_policy" "chat_service_aws" {
-  name   = "aws-access"
-  role   = aws_iam_role.task["chat-service"].id
-  policy = data.aws_iam_policy_document.chat_service.json
+locals {
+  pod_policies = {
+    order-service   = data.aws_iam_policy_document.order_service.json
+    product-service = data.aws_iam_policy_document.product_service.json
+    chat-service    = data.aws_iam_policy_document.chat_service.json
+  }
+}
+
+data "aws_iam_policy_document" "pod_assume" {
+  statement {
+    actions = ["sts:AssumeRole", "sts:TagSession"]
+    principals {
+      type        = "Service"
+      identifiers = ["pods.eks.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "pod" {
+  for_each           = local.pod_policies
+  name               = "${var.project}-${each.key}-pod"
+  assume_role_policy = data.aws_iam_policy_document.pod_assume.json
+}
+
+resource "aws_iam_role_policy" "pod" {
+  for_each = local.pod_policies
+  name     = "aws-access"
+  role     = aws_iam_role.pod[each.key].id
+  policy   = each.value
+}
+
+# "Pods using ServiceAccount <svc> in namespace ecommerce get this role."
+resource "aws_eks_pod_identity_association" "pod" {
+  for_each        = local.pod_policies
+  cluster_name    = data.aws_eks_cluster.main.name
+  namespace       = local.namespace
+  service_account = each.key
+  role_arn        = aws_iam_role.pod[each.key].arn
 }

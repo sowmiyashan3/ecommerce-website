@@ -12,6 +12,7 @@ on:
           - data
           - platform
           - events
+          - eks
           - services
           - frontend
       action:
@@ -38,8 +39,10 @@ concurrency:
 
 env:
   AWS_REGION: ${{ vars.AWS_REGION || secrets.AWS_REGION || 'us-east-1' }}
-  # Chatbot model from repo variable (default is in aws_access.tf)
+  # Chatbot model from repo variable (default is in pod_identity.tf)
   TF_VAR_bedrock_model_id: ${{ vars.BEDROCK_MODEL_ID }}
+  # eks layer: your IAM user ARN (variable or secret EKS_ADMIN_ARN), so kubectl works from your laptop
+  TF_VAR_admin_user_arn: ${{ vars.EKS_ADMIN_ARN || secrets.EKS_ADMIN_ARN }}
   # Only the events layer uses these
   TF_VAR_sender_email: ${{ secrets.SES_SENDER_EMAIL }}
   TF_VAR_admin_alert_email: ${{ secrets.ADMIN_ALERT_EMAIL }}

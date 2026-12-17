@@ -60,3 +60,17 @@ variable "environment" {
   type        = string
   default     = "demo"
 }
+
+# ---- CloudWatch Logs --------------------------------------------------------
+
+variable "cloudwatch_logs" {
+  description = "Ship every pod's logs to CloudWatch Logs (EKS add-on amazon-cloudwatch-observability, logs only). Needs no key."
+  type        = bool
+  default     = true
+}
+
+variable "cloudwatch_log_retention_days" {
+  description = "How long CloudWatch keeps the logs. Short = cheap."
+  type        = number
+  default     = 7
+}

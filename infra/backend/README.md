@@ -15,7 +15,8 @@ own Terraform state file, so you can apply and destroy them one at a time.
 | 6 | `services` + code | chat-service on ECS, calling Claude (Sonnet 4.6) on Amazon Bedrock via the Converse API | done |
 | 7 | `frontend` | React on private S3 + CloudFront (HTTPS), `/api/*` routed to the load balancer, load balancer closed to everyone but CloudFront | done |
 | 8 | `eks` + `services` | the six services move from ECS Fargate to Kubernetes (EKS Auto Mode), installed with a Helm chart | done |
-| 9 | `monitoring` | New Relic and/or Datadog in the cluster: node + pod metrics, every pod's logs, and Java APM traces added to the pods automatically | **this step** |
+| 9 | `monitoring` | New Relic and/or Datadog in the cluster: node + pod metrics, every pod's logs, and Java APM traces added to the pods automatically | done |
+| 9b | `monitoring` | every pod's logs also in CloudWatch Logs (EKS add-on, logs only, kept 7 days) | **this step** |
 
 Everything we run lives in **private** subnets. The only things with public IPs
 are the load balancer and the NAT gateway, which is how companies do it. After step 7
@@ -1447,6 +1448,68 @@ pods start without the agent.
 
 Nothing to add: the GitHub role is already cluster admin, and this layer only installs Helm charts
 into the cluster.
+
+### Step 9b: pod logs in CloudWatch too
+
+Same `monitoring` layer, new file `cloudwatch.tf`. It needs no key, so it's on by default
+(`cloudwatch_logs = true`).
+
+```
+ pods ─ log files on each node ─▶ Fluent Bit (per node, namespace amazon-cloudwatch)
+                                        │  role ecommerce-cloudwatch-agent (Pod Identity)
+                                        ▼
+        CloudWatch Logs  /aws/containerinsights/ecommerce/application   (kept 7 days)
+                         /aws/containerinsights/ecommerce/dataplane
+                         /aws/containerinsights/ecommerce/host
+```
+
+- **The add-on** `amazon-cloudwatch-observability` is AWS's own EKS add-on (works with Auto Mode).
+  Container Insights metrics and Application Signals are switched **off**: only logs, which is the
+  cheap part. Metrics already come from New Relic/Datadog.
+- **The log groups** are made by Terraform with **7-day** retention (CloudWatch's default is "keep
+  forever", which slowly adds up). `destroy` deletes them.
+- **Cost:** $0.50 per GB sent in + $0.03 per GB per month stored, and the first 5 GB a month are free.
+  Six quiet Spring Boot pods plus the agents write well under 1 GB in a few days, so expect **$0**.
+
+**Run it:**
+
+```bash
+cd ~/Documents/Projects/ecommerce-website
+unzip -o ~/Downloads/step-9b.zip
+git add infra/backend/monitoring infra/backend/README.md .github/workflows/backend-deploy.yml
+git commit -m "Pod logs to CloudWatch"
+git push
+```
+
+Then Actions > Backend infrastructure > layer `monitoring`: `plan` (adds 3 log groups, 1 role,
+1 policy attachment, 1 add-on), then `apply` (~2-4 minutes). No pod restart needed: Fluent Bit
+reads the log files on the node.
+
+**Check it:**
+
+```bash
+kubectl get pods -n amazon-cloudwatch          # fluent-bit-xxxxx per node, Running
+aws logs tail /aws/containerinsights/ecommerce/application --since 10m --follow \
+  --filter-pattern '"order-service"'           # Ctrl+C to stop
+```
+
+In the console: CloudWatch > **Logs Insights**, log group `/aws/containerinsights/ecommerce/application`:
+
+```
+fields @timestamp, kubernetes.pod_name, log
+| filter kubernetes.namespace_name = "ecommerce" and kubernetes.pod_name like /order-service/
+| sort @timestamp desc
+| limit 50
+```
+
+(Swap the service name; `| filter log like /ERROR/` finds errors.)
+
+**Turn it off:** set `cloudwatch_logs = false` (e.g. `-var cloudwatch_logs=false` locally, or change the
+default in `variables.tf` and push) and apply, or destroy the whole `monitoring` layer.
+
+**Permissions:** nothing to add. The GitHub role may already create `ecommerce-*` roles and attach
+AWS-managed policies (`CloudWatchAgentServerPolicy`).
+
 
 ---
 

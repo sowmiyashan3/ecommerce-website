@@ -7,7 +7,7 @@ on:
     paths:
       - "backend/**"
       - "infra/backend/services/**"
-      - "k8s/**"
+      - "k8s/ecommerce-backend/**"
       - ".github/workflows/backend-deploy.yml"
   workflow_dispatch:
 

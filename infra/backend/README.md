@@ -14,7 +14,8 @@ own Terraform state file, so you can apply and destroy them one at a time.
 | 5b | `services` + code | payment-service as a Lambda with SnapStart behind the load balancer | done |
 | 6 | `services` + code | chat-service on ECS, calling Claude (Sonnet 4.6) on Amazon Bedrock via the Converse API | done |
 | 7 | `frontend` | React on private S3 + CloudFront (HTTPS), `/api/*` routed to the load balancer, load balancer closed to everyone but CloudFront | done |
-| 8 | `eks` + `services` | the six services move from ECS Fargate to Kubernetes (EKS Auto Mode), installed with a Helm chart | **this step** |
+| 8 | `eks` + `services` | the six services move from ECS Fargate to Kubernetes (EKS Auto Mode), installed with a Helm chart | done |
+| 9 | `monitoring` | New Relic and/or Datadog in the cluster: node + pod metrics, every pod's logs, and Java APM traces added to the pods automatically | **this step** |
 
 Everything we run lives in **private** subnets. The only things with public IPs
 are the load balancer and the NAT gateway, which is how companies do it. After step 7
@@ -1292,6 +1293,163 @@ its service-linked role by itself on first use.
 
 ---
 
+## Step 9: monitoring with New Relic and Datadog (`infra/backend/monitoring`)
+
+### The picture
+
+```
+  New Relic (free tier)                        Datadog (14-day trial)
+        ▲  metrics, logs, traces                     ▲  metrics, logs, traces
+        │                                            │
+ ┌──────┴──────── EKS cluster "ecommerce" ───────────┴───────────────────────┐
+ │ namespace newrelic                    namespace datadog                    │
+ │   infrastructure agent (per node)       Agent (per node): metrics, logs,   │
+ │   kube-state-metrics, kube-events         receives traces                  │
+ │   Fluent Bit (per node): pod logs       Cluster Agent: cluster data +      │
+ │   k8s-agents-operator ─┐                  APM webhook ─┐                   │
+ │                        │ when a pod starts, ONE of them adds its Java agent │
+ │ namespace ecommerce    ▼                               ▼                   │
+ │   auth / user / product / cart / order / chat pods  (no code change)       │
+ └────────────────────────────────────────────────────────────────────────────┘
+```
+
+Both tools can run side by side, so you can compare them on the same app. Each one is
+installed only if its key is set. Only **one** of them traces the Java code at a time
+(`APM_TOOL`): two Java agents in one JVM get in each other's way.
+
+### Words you'll meet
+
+| Word | What it is |
+|---|---|
+| **APM** (application performance monitoring) | traces of each request through your code: which endpoint is slow, which SQL query, which call to another service, error rates |
+| **Agent** | a program that collects data and sends it to the tool. Here: one per node (DaemonSet) for metrics + logs, and a **Java agent** inside each app pod for APM |
+| **DaemonSet** | "run one pod on every node" (Kubernetes) |
+| **Auto-instrumentation** | a webhook changes each new pod on the way in: adds an init container that copies the Java agent into the pod and sets `JAVA_TOOL_OPTIONS=-javaagent:...`. Your image and code stay the same |
+| **Instrumentation** (New Relic) | a small Kubernetes object that says which pods get the agent (`k8s/newrelic-apm`) |
+| **Single Step Instrumentation** (Datadog) | Datadog's name for the same thing, set in the chart's `datadog.apm.instrumentation` values |
+
+### What changes
+
+| File | Change |
+|------|--------|
+| `infra/backend/monitoring/` (new layer) | `newrelic.tf`: chart `nri-bundle` 9.0.5 (infrastructure, kube-state-metrics, events, logging, + operator when New Relic does APM), low data mode. `datadog.tf`: chart `datadog` 3.286.1 (Agent + Cluster Agent, all container logs, APM injection for namespace `ecommerce` when Datadog does APM; service name = the pod's `app.kubernetes.io/name`, `env:demo`). `locals.tf` picks the APM tool and stops with a clear error if its key is missing |
+| `k8s/newrelic-apm/` (new, tiny chart) | the New Relic `Instrumentation`: Java agent for every pod in `ecommerce` |
+| `.github/workflows/backend-infra.yml` | layer `monitoring`; reads secrets `NEW_RELIC_LICENSE_KEY`, `DATADOG_API_KEY`, variables `DATADOG_SITE`, `APM_TOOL` |
+
+Nothing in `services`, `k8s/ecommerce-backend` or the Java code changes.
+
+### What it costs
+
+| Thing | Price |
+|---|---|
+| New Relic | free tier: 100 GB of data a month and 1 full user. Low data mode + a few days of a small cluster stays far below that |
+| Datadog | free for the 14-day trial; after that it bills per host, so **destroy this layer (or delete the secret and apply) before the trial ends** |
+| AWS | the agents need ~0.5-1 vCPU and ~1-1.5 GB in total, so Auto Mode may start one more small node: roughly **+$1-2 a day** while the layer exists |
+
+### Before you start (once)
+
+**New Relic:** sign up at newrelic.com (free). Then your name (bottom left) > **API keys** >
+copy the key of type **INGEST - LICENSE** (not "USER"). In GitHub: Settings > Secrets and
+variables > Actions > **Secrets** > `NEW_RELIC_LICENSE_KEY`.
+
+**Datadog:** start the trial at datadoghq.com. Pick the US1 region unless you have a reason not to.
+Then Organization Settings > **API Keys** > copy one. In GitHub: secret `DATADOG_API_KEY`.
+Look at the address you log in at: `app.datadoghq.com` = site `datadoghq.com` (the default, nothing to set);
+anything else (e.g. `us5.datadoghq.com`): add a **variable** `DATADOG_SITE` with that value.
+
+**Which one traces the Java code:** optional GitHub **variable** `APM_TOOL` = `newrelic`,
+`datadog` or `none`. Unset = New Relic if its key exists, else Datadog. You can switch later (below).
+
+**Wake the backend up** (it's paused): start the database, then bring the pods back.
+
+```bash
+aws rds start-db-instance --db-instance-identifier ecommerce-mysql
+aws rds wait db-instance-available --db-instance-identifier ecommerce-mysql    # ~5 minutes
+kubectl scale deploy -n ecommerce --all --replicas=1
+kubectl get pods -n ecommerce -w          # wait for 6 x 1/1 Running, Ctrl+C
+```
+
+### Run it
+
+```bash
+cd ~/Documents/Projects/ecommerce-website
+unzip -o ~/Downloads/step-9.zip
+git add infra/backend/monitoring k8s/newrelic-apm .github/workflows/backend-infra.yml infra/backend/README.md
+git commit -m "Monitoring: New Relic and Datadog"
+git push
+```
+
+Then Actions > Backend infrastructure > layer **`monitoring`**, `plan` first (expect 2-4 to add:
+`terraform_data.checks`, plus the releases for the keys you set), then `apply` (~3-5 minutes).
+
+The Java agent only goes into pods **when they start**, so restart the services once:
+
+```bash
+kubectl rollout restart deploy -n ecommerce
+kubectl get pods -n ecommerce -w          # new pods take ~1-2 minutes, Ctrl+C when all 1/1
+```
+
+(Every later deploy restarts them anyway, so this is only needed after installing or switching.)
+
+### Check it worked
+
+```bash
+kubectl get pods -n newrelic              # all Running (one infrastructure + one logging pod per node)
+kubectl get pods -n datadog               # datadog-xxxxx per node (2/2 or 3/3) + datadog-cluster-agent
+# Did the Java agent go in? Look for the extra init container:
+kubectl get pod -n ecommerce -l app.kubernetes.io/name=order-service \
+  -o jsonpath='{.items[0].spec.initContainers[*].name}'; echo
+#   New Relic: nri-java--app      Datadog: datadog-lib-java-init (+ datadog-init-apm-inject)
+kubectl logs -n ecommerce deploy/order-service | grep -i -m3 'newrelic\|datadog\|dd.trace'
+```
+
+Now use the site for a minute (browse, log in, add to cart, check out, ask the chatbot) so there is traffic.
+
+**In New Relic** (data shows up in ~2-5 minutes):
+- **Kubernetes** (All entities > Kubernetes clusters > `ecommerce`): nodes, pods, restarts, CPU/memory per pod
+- **APM & Services**: `auth-service`, `order-service`, ... each with response time, throughput, errors,
+  slowest endpoints (**Transactions**), slow SQL (**Databases**), and **Service map** to see order-service calling product-service
+- **Logs**: every pod's output; filter `namespace_name:ecommerce`; click a log line with a trace ID to jump to its request
+
+**In Datadog:**
+- **Infrastructure > Kubernetes**: cluster `ecommerce`, pods, deployments
+- **APM > Service Catalog / Traces**: the six services (only when `APM_TOOL` is datadog), flame graph per request, `env:demo`
+- **Logs**: `kube_namespace:ecommerce`; logs carry `dd.trace_id`, so a trace links to its logs
+
+Nice things to try for learning: stop the chatbot's model access or point a service at a wrong URL and
+watch the error rate; build an alert ("order-service error rate > 5% for 5 min") in either tool.
+
+### Switching the APM tool
+
+Set the GitHub variable `APM_TOOL` to the other tool (`newrelic` / `datadog`), run the `monitoring`
+layer `apply`, then `kubectl rollout restart deploy -n ecommerce`. Metrics and logs keep coming
+from both tools as long as both keys are set.
+
+### Turning a tool off
+
+Delete its GitHub secret, then run `monitoring` > `apply`: Terraform uninstalls that chart.
+To remove both: `monitoring` > `destroy`. Then `kubectl rollout restart deploy -n ecommerce` so
+pods start without the agent.
+
+### If something goes wrong
+
+- **A pod in `ecommerce` restarts with `OOMKilled`** (`kubectl get pods -n ecommerce` shows
+  restarts; `kubectl describe pod` says OOMKilled): the Java agent adds ~100-200 MB and the pods are
+  capped at 1 GiB. Raise `resources.limits.memory` in `k8s/ecommerce-backend/values.yaml` to `1280Mi`
+  and push (the deploy workflow rolls it out).
+- **No APM data, init container missing:** the pods were started before the agent existed. Restart them.
+- **New Relic APM: init container there, still no data:** `kubectl logs -n newrelic deploy/newrelic-bundle-k8s-agents-operator`
+  and `kubectl get secret -n ecommerce newrelic-key-secret` (the operator copies the license key there).
+- **Datadog pods `CrashLoopBackOff` with "API key invalid":** wrong key or wrong `DATADOG_SITE`.
+- **Pods `Pending` in newrelic/datadog:** Auto Mode is starting a node; give it 2-3 minutes.
+
+### GitHub role permissions
+
+Nothing to add: the GitHub role is already cluster admin, and this layer only installs Helm charts
+into the cluster.
+
+---
+
 ## Teardown (after your 2-3 days)
 
 Destroy layers in **reverse order**, network last. A layer can't be removed while
@@ -1299,7 +1457,7 @@ something from a later layer still sits in it (e.g. AWS refuses to delete a subn
 still has a load balancer or a database in it).
 
 ```
-frontend -> services (all six + payment) -> eks -> events -> platform -> data -> network
+frontend -> monitoring -> services (all six + payment) -> eks -> events -> platform -> data -> network
 ```
 
 For each layer, either Actions > Backend infrastructure > layer, action `destroy`, confirm
@@ -1310,7 +1468,7 @@ cd infra/backend/<layer>
 terraform destroy
 ```
 
-That means `frontend`, then `services`, then `eks`, then `events`, then `platform`, then `data`, then `network`.
+That means `frontend`, then `monitoring`, then `services`, then `eks`, then `events`, then `platform`, then `data`, then `network`.
 Destroy `services` before `eks`: it uninstalls the Helm release while the cluster can still clean up
 the target groups. Destroying `eks` takes ~10-15 minutes; Auto Mode's nodes are terminated with it.
 Destroying `frontend` takes ~5-10 minutes (CloudFront must switch the distribution off at every edge

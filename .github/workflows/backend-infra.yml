@@ -14,6 +14,7 @@ on:
           - events
           - eks
           - services
+          - monitoring
           - frontend
       action:
         description: "What to do"
@@ -43,6 +44,11 @@ env:
   TF_VAR_bedrock_model_id: ${{ vars.BEDROCK_MODEL_ID }}
   # eks layer: your IAM user ARN (variable or secret EKS_ADMIN_ARN), so kubectl works from your laptop
   TF_VAR_admin_user_arn: ${{ vars.EKS_ADMIN_ARN || secrets.EKS_ADMIN_ARN }}
+  # monitoring layer: an empty key = that tool isn't installed
+  TF_VAR_newrelic_license_key: ${{ secrets.NEW_RELIC_LICENSE_KEY }}
+  TF_VAR_datadog_api_key: ${{ secrets.DATADOG_API_KEY }}
+  TF_VAR_datadog_site: ${{ vars.DATADOG_SITE }}
+  TF_VAR_apm_tool: ${{ vars.APM_TOOL }}
   # Only the events layer uses these
   TF_VAR_sender_email: ${{ secrets.SES_SENDER_EMAIL }}
   TF_VAR_admin_alert_email: ${{ secrets.ADMIN_ALERT_EMAIL }}

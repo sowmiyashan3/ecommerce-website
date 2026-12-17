@@ -1,14 +1,17 @@
 locals {
-  newrelic_enabled = nonsensitive(var.newrelic_license_key != "")
-  datadog_enabled  = nonsensitive(var.datadog_api_key != "")
+  has_newrelic_key = nonsensitive(var.newrelic_license_key != "")
+  has_datadog_key  = nonsensitive(var.datadog_api_key != "")
 
   # "" (an unset GitHub variable) counts as auto.
-  apm_choice = var.apm_tool == "" ? "auto" : var.apm_tool
-  apm = (
-    local.apm_choice != "auto" ? local.apm_choice :
-    local.newrelic_enabled ? "newrelic" :
-    local.datadog_enabled ? "datadog" : "none"
+  tool_choice = var.monitoring_tool == "" ? "auto" : var.monitoring_tool
+  tool = (
+    local.tool_choice != "auto" ? local.tool_choice :
+    local.has_newrelic_key ? "newrelic" :
+    local.has_datadog_key ? "datadog" : "none"
   )
+
+  newrelic_enabled = local.tool == "newrelic"
+  datadog_enabled  = local.tool == "datadog"
 
   # The namespace our six services run in (services layer).
   app_namespace = var.project
@@ -19,12 +22,12 @@ locals {
 resource "terraform_data" "checks" {
   lifecycle {
     precondition {
-      condition     = local.apm != "newrelic" || local.newrelic_enabled
-      error_message = "apm_tool is newrelic but no New Relic license key is set (GitHub secret NEW_RELIC_LICENSE_KEY)."
+      condition     = local.tool != "newrelic" || local.has_newrelic_key
+      error_message = "monitoring_tool is newrelic but no New Relic license key is set (GitHub secret NEW_RELIC_LICENSE_KEY)."
     }
     precondition {
-      condition     = local.apm != "datadog" || local.datadog_enabled
-      error_message = "apm_tool is datadog but no Datadog API key is set (GitHub secret DATADOG_API_KEY)."
+      condition     = local.tool != "datadog" || local.has_datadog_key
+      error_message = "monitoring_tool is datadog but no Datadog API key is set (GitHub secret DATADOG_API_KEY)."
     }
   }
 }

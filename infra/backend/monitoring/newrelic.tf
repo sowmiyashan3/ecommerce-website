@@ -6,7 +6,7 @@
 #   nri-kube-events          Kubernetes events ("Back-off restarting", "OOMKilled")
 #   nri-metadata-injection   adds pod/namespace names to APM data
 #   newrelic-logging         Fluent Bit on each node: every pod's log -> New Relic Logs
-#   k8s-agents-operator      (only when New Relic does APM) puts the Java agent
+#   k8s-agents-operator      puts the Java agent
 #                            into our pods when they start: no code or Dockerfile change
 #
 # Free tier: 100 GB of data a month and one full user. lowDataMode keeps
@@ -39,7 +39,7 @@ resource "helm_release" "newrelic" {
     kube-state-metrics     = { enabled = true }
     nri-kube-events        = { enabled = true }
     newrelic-logging       = { enabled = true }
-    k8s-agents-operator    = { enabled = local.apm == "newrelic" }
+    k8s-agents-operator    = { enabled = true }
   })]
 
   # The license key goes in separately, so it never shows in plans.
@@ -61,7 +61,7 @@ resource "helm_release" "newrelic" {
 # release, because its kind (Instrumentation) only exists once the bundle
 # above has installed the operator.
 resource "helm_release" "newrelic_apm" {
-  count = local.apm == "newrelic" ? 1 : 0
+  count = local.newrelic_enabled ? 1 : 0
 
   name      = "newrelic-apm"
   chart     = "${path.module}/../../../k8s/newrelic-apm"

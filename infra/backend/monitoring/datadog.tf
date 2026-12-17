@@ -6,13 +6,12 @@
 #   Cluster Agent         cluster-wide data (deployments, events) and the
 #                         admission webhook that injects the Java tracer
 #
-# APM ("Single Step Instrumentation"): when Datadog is the APM tool, every
-# pod started in namespace "ecommerce" gets the dd-java-agent added by the
-# Cluster Agent. No code or Dockerfile change. Each pod shows up as a service
+# APM ("Single Step Instrumentation"): every pod started in namespace
+# "ecommerce" gets the dd-java-agent added by the Cluster Agent. No code or Dockerfile change. Each pod shows up as a service
 # named after its app.kubernetes.io/name label (auth-service, ...).
 #
 # 14-day free trial; after that it's paid per host, so destroy this layer
-# (or remove the key) when the trial ends.
+# (or set MONITORING_TOOL to newrelic / none and apply) when the trial ends.
 # ---------------------------------------------------------------------------
 
 resource "helm_release" "datadog" {
@@ -39,7 +38,7 @@ resource "helm_release" "datadog" {
 
       apm = {
         instrumentation = {
-          enabled = local.apm == "datadog"
+          enabled = true
           targets = [{
             name = "ecommerce-java"
             namespaceSelector = {

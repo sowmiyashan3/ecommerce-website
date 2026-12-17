@@ -16,7 +16,8 @@ own Terraform state file, so you can apply and destroy them one at a time.
 | 7 | `frontend` | React on private S3 + CloudFront (HTTPS), `/api/*` routed to the load balancer, load balancer closed to everyone but CloudFront | done |
 | 8 | `eks` + `services` | the six services move from ECS Fargate to Kubernetes (EKS Auto Mode), installed with a Helm chart | done |
 | 9 | `monitoring` | New Relic and/or Datadog in the cluster: node + pod metrics, every pod's logs, and Java APM traces added to the pods automatically | done |
-| 9b | `monitoring` | every pod's logs also in CloudWatch Logs (EKS add-on, logs only, kept 7 days) | **this step** |
+| 9b | `monitoring` | every pod's logs also in CloudWatch Logs (EKS add-on, logs only, kept 7 days) | done |
+| 9c | `monitoring` | one switch, `MONITORING_TOOL`, picks New Relic or Datadog (never both) | **this step** |
 
 Everything we run lives in **private** subnets. The only things with public IPs
 are the load balancer and the NAT gateway, which is how companies do it. After step 7
@@ -1314,9 +1315,9 @@ its service-linked role by itself on first use.
  └────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Both tools can run side by side, so you can compare them on the same app. Each one is
-installed only if its key is set. Only **one** of them traces the Java code at a time
-(`APM_TOOL`): two Java agents in one JVM get in each other's way.
+Only **one** tool runs at a time, picked by the GitHub variable `MONITORING_TOOL`
+(`newrelic` / `datadog` / `none`). That tool brings everything: metrics, logs and Java APM.
+Both keys can stay in GitHub; switching is one variable + one apply (step 9c below).
 
 ### Words you'll meet
 
@@ -1335,7 +1336,7 @@ installed only if its key is set. Only **one** of them traces the Java code at a
 |------|--------|
 | `infra/backend/monitoring/` (new layer) | `newrelic.tf`: chart `nri-bundle` 9.0.5 (infrastructure, kube-state-metrics, events, logging, + operator when New Relic does APM), low data mode. `datadog.tf`: chart `datadog` 3.286.1 (Agent + Cluster Agent, all container logs, APM injection for namespace `ecommerce` when Datadog does APM; service name = the pod's `app.kubernetes.io/name`, `env:demo`). `locals.tf` picks the APM tool and stops with a clear error if its key is missing |
 | `k8s/newrelic-apm/` (new, tiny chart) | the New Relic `Instrumentation`: Java agent for every pod in `ecommerce` |
-| `.github/workflows/backend-infra.yml` | layer `monitoring`; reads secrets `NEW_RELIC_LICENSE_KEY`, `DATADOG_API_KEY`, variables `DATADOG_SITE`, `APM_TOOL` |
+| `.github/workflows/backend-infra.yml` | layer `monitoring`; reads secrets `NEW_RELIC_LICENSE_KEY`, `DATADOG_API_KEY`, variables `DATADOG_SITE`, `MONITORING_TOOL` |
 
 Nothing in `services`, `k8s/ecommerce-backend` or the Java code changes.
 
@@ -1358,8 +1359,8 @@ Then Organization Settings > **API Keys** > copy one. In GitHub: secret `DATADOG
 Look at the address you log in at: `app.datadoghq.com` = site `datadoghq.com` (the default, nothing to set);
 anything else (e.g. `us5.datadoghq.com`): add a **variable** `DATADOG_SITE` with that value.
 
-**Which one traces the Java code:** optional GitHub **variable** `APM_TOOL` = `newrelic`,
-`datadog` or `none`. Unset = New Relic if its key exists, else Datadog. You can switch later (below).
+**Which tool runs:** GitHub **variable** `MONITORING_TOOL` = `newrelic`, `datadog` or `none`.
+Unset = New Relic if its key exists, else Datadog. You can switch any time (below).
 
 **Wake the backend up** (it's paused): start the database, then bring the pods back.
 
@@ -1414,23 +1415,41 @@ Now use the site for a minute (browse, log in, add to cart, check out, ask the c
 
 **In Datadog:**
 - **Infrastructure > Kubernetes**: cluster `ecommerce`, pods, deployments
-- **APM > Service Catalog / Traces**: the six services (only when `APM_TOOL` is datadog), flame graph per request, `env:demo`
+- **APM > Service Catalog / Traces**: the six services, flame graph per request, `env:demo`
 - **Logs**: `kube_namespace:ecommerce`; logs carry `dd.trace_id`, so a trace links to its logs
 
 Nice things to try for learning: stop the chatbot's model access or point a service at a wrong URL and
 watch the error rate; build an alert ("order-service error rate > 5% for 5 min") in either tool.
 
-### Switching the APM tool
+### Step 9c: one switch for the tool (`MONITORING_TOOL`)
 
-Set the GitHub variable `APM_TOOL` to the other tool (`newrelic` / `datadog`), run the `monitoring`
-layer `apply`, then `kubectl rollout restart deploy -n ecommerce`. Metrics and logs keep coming
-from both tools as long as both keys are set.
+Before 9c, every tool with a key ran its metrics + logs, and `APM_TOOL` only picked the Java agent.
+Now one variable picks the whole tool; the other one is uninstalled completely.
 
-### Turning a tool off
+| `MONITORING_TOOL` | What runs in the cluster |
+|---|---|
+| `newrelic` | New Relic only: infrastructure, kube-state-metrics, events, logs, Java APM |
+| `datadog` | Datadog only: Agent, Cluster Agent, logs, Java APM |
+| `none` | neither (CloudWatch Logs from step 9b stays, it has its own switch) |
+| unset | New Relic if `NEW_RELIC_LICENSE_KEY` exists, else Datadog |
 
-Delete its GitHub secret, then run `monitoring` > `apply`: Terraform uninstalls that chart.
-To remove both: `monitoring` > `destroy`. Then `kubectl rollout restart deploy -n ecommerce` so
-pods start without the agent.
+(An old `APM_TOOL` variable still works as a fallback; once `MONITORING_TOOL` exists, delete `APM_TOOL`.)
+
+**Switch tools:**
+
+1. GitHub > Settings > Secrets and variables > Actions > **Variables** > set `MONITORING_TOOL`.
+2. Actions > Backend infrastructure > layer `monitoring` > `plan` (shows one tool's releases
+   destroyed and the other's added), then `apply` (~3-5 minutes).
+3. `kubectl rollout restart deploy -n ecommerce`, so the pods drop the old Java agent and get the new one.
+4. Check: `kubectl get pods -n newrelic` / `kubectl get pods -n datadog`: only the chosen namespace has pods
+   (the other namespace may stay, empty).
+
+Your alerts live in the tools themselves, so they keep their settings. But while a tool is switched
+off it gets no data, so its "service down" alert will fire as "no data" / loss of signal. Mute or
+disable it there while you use the other tool.
+
+**Turn monitoring off:** `MONITORING_TOOL` = `none` + apply, or `monitoring` > `destroy` (which also removes
+CloudWatch Logs). Then restart the pods so they start without an agent.
 
 ### If something goes wrong
 

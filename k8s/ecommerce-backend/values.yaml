@@ -1,6 +1,6 @@
 # Defaults. On AWS, Argo CD renders this chart with the values Terraform puts in
 # the Argo CD Application (infra/backend/services/kubernetes.tf) plus the image
-# tag from image-tag.yaml on the deploy branch.
+# tag from image-tag.yaml (only on the deploy branch).
 
 image:
   repository: 123456789012.dkr.ecr.us-east-1.amazonaws.com/ecommerce-backend

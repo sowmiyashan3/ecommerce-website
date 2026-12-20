@@ -1,8 +1,8 @@
 # The backend on EKS is deployed by Argo CD (gitops layer). Terraform only:
 # - makes the Secret with the 4 secret values (never in git)
 # - makes the Argo CD Application: "run the chart k8s/ecommerce-backend from
-#   GitHub main with these values + the image tag from image-tag.yaml on the
-#   deploy branch". The deploy workflow updates that file; Argo CD rolls out.
+#   the deploy branch with these values". The deploy workflow sets the deploy
+#   branch to the tested commit + image-tag.yaml; Argo CD rolls out.
 
 locals {
   namespace   = var.project
@@ -84,25 +84,17 @@ resource "kubernetes_manifest" "backend_app" {
     }
     spec = {
       project = "default"
-      sources = [
-        {
-          # the chart, from main
-          repoURL        = var.git_repo_url
-          targetRevision = "main"
-          path           = "k8s/ecommerce-backend"
-          helm = {
-            releaseName = "backend"
-            valueFiles  = ["$values/image-tag.yaml"]
-            values      = yamlencode(local.helm_values)
-          }
-        },
-        {
-          # image-tag.yaml, from the deploy branch
-          repoURL        = var.git_repo_url
-          targetRevision = var.deploy_branch
-          ref            = "values"
-        },
-      ]
+      source = {
+        # chart + image-tag.yaml, both from the deploy branch
+        repoURL        = var.git_repo_url
+        targetRevision = var.deploy_branch
+        path           = "k8s/ecommerce-backend"
+        helm = {
+          releaseName = "backend"
+          valueFiles  = ["image-tag.yaml"]
+          values      = yamlencode(local.helm_values)
+        }
+      }
       destination = {
         server    = "https://kubernetes.default.svc"
         namespace = local.namespace

@@ -53,7 +53,7 @@ variable "git_repo_url" {
 }
 
 variable "deploy_branch" {
-  description = "Branch with image-tag.yaml (written by the deploy workflow)."
+  description = "Branch Argo CD deploys: the last deployed commit + image-tag.yaml (written by the deploy workflow)."
   type        = string
   default     = "deploy"
 }

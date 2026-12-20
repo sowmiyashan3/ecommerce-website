@@ -55,7 +55,7 @@ Destroy in reverse, but keep `dns` (a new zone gets new name servers).
 | File | Purpose |
 |---|---|
 | `services.tf` | the six services: port, path, database |
-| `kubernetes.tf` | Secret `ecommerce-secrets` (chart `k8s/ecommerce-secrets`) and the Argo CD Application `backend`: chart `k8s/ecommerce-backend` from `main` + Terraform's values + `image-tag.yaml` from the `deploy` branch |
+| `kubernetes.tf` | Secret `ecommerce-secrets` (chart `k8s/ecommerce-secrets`) and the Argo CD Application `backend`: chart `k8s/ecommerce-backend` from the `deploy` branch (+ its `image-tag.yaml`) with Terraform's values |
 | `target_groups.tf` | target group + `/api/<svc>/*` rule per service |
 | `pod_identity.tf` | AWS access for order, product and chat pods |
 | `payment.tf` | payment-service as Lambda `ecommerce-payment` |

@@ -95,14 +95,15 @@ platform, events, eks, gitops, services, monitoring, dns, frontend), each with i
 GitHub Actions logs in to AWS through OIDC, so no AWS keys are stored in GitHub.
 
 **GitOps with Argo CD.** Argo CD runs in the cluster and keeps the backend the same as git:
-the chart `k8s/ecommerce-backend` on `main`, the settings Terraform writes into the Argo CD
-Application, and the image tag in `image-tag.yaml` on the `deploy` branch. A deploy changes
-that one file; Argo CD then rolls the pods over. Rolling back = reverting that commit.
+the chart `k8s/ecommerce-backend` on the `deploy` branch plus the settings Terraform writes
+into the Argo CD Application. Each deploy sets `deploy` to the tested commit plus
+`k8s/ecommerce-backend/image-tag.yaml`; Argo CD then rolls the pods over. Rolling back =
+re-running an older Backend deploy.
 
 | Workflow | Runs |
 |---|---|
 | `backend-infra.yml` | by hand: plan, apply or destroy one layer |
-| `backend-deploy.yml` | on push to `backend/**`, `infra/backend/services/**`, `k8s/ecommerce-backend/**`: tests, builds images to ECR, uploads the payment Lambda, writes the new tag to `image-tag.yaml` on the `deploy` branch, applies `services` |
+| `backend-deploy.yml` | on push to `backend/**`, `infra/backend/services/**`, `k8s/ecommerce-backend/**`: tests, builds images to ECR, uploads the payment Lambda, points the `deploy` branch at this build (+ `image-tag.yaml`), applies `services` |
 | `frontend-deploy.yml` | on push to `frontend/app/**`: builds React, uploads to S3, clears the CloudFront cache |
 | `lint.yml` | ESLint on the frontend for pull requests and other branches |
 

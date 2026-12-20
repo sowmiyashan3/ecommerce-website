@@ -177,30 +177,20 @@ jobs:
           aws ssm put-parameter --name /ecommerce/backend/image-tag \
             --type String --overwrite --value "${{ needs.build.outputs.tag }}"
 
-      # Argo CD reads the tag from image-tag.yaml on the deploy branch and rolls
-      # out the pods. GITHUB_TOKEN pushes don't start workflows, so no loop.
-      - name: Record the image tag in git (Argo CD deploys it)
+      # Deploy branch = this commit's files + image-tag.yaml (one commit, no
+      # history, no .github: the built-in token may not push workflow files).
+      # Argo CD watches it and rolls out the pods. Bot pushes start no workflows.
+      - name: Point the deploy branch at this build (Argo CD deploys it)
         working-directory: .
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.build.outputs.tag }}
         run: |
-          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          # clone the deploy branch, or start it the first time
-          if ! git clone --quiet --depth 1 --branch deploy "$remote" /tmp/deploy 2>/dev/null; then
-            git init --quiet -b deploy /tmp/deploy
-            git -C /tmp/deploy remote add origin "$remote"
-          fi
-          cd /tmp/deploy
-          printf 'image:\n  tag: "%s"\n' "$TAG" > image-tag.yaml
-          git add image-tag.yaml
-          if git diff --cached --quiet; then
-            echo "Tag $TAG is already deployed."
-            exit 0
-          fi
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit --quiet -m "Deploy backend $TAG"
-          git push --quiet origin deploy
+          rm -rf .github
+          printf 'image:\n  tag: "%s"\n' "$TAG" > k8s/ecommerce-backend/image-tag.yaml
+          git add -A .
+          commit=$(git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit-tree "$(git write-tree)" -m "Deploy backend $TAG (from ${GITHUB_SHA::7})")
+          git push --quiet --force origin "$commit:refs/heads/deploy"
 
       - name: Install Terraform
         uses: hashicorp/setup-terraform@v3

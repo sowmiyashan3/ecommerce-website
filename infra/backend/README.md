@@ -18,7 +18,8 @@ Destroy in reverse, but keep `dns` (a new zone gets new name servers).
 ## data/
 | File | Purpose |
 |---|---|
-| `rds.tf` | MySQL 8.4 `ecommerce-mysql`, password kept by RDS in Secrets Manager |
+| `aurora.tf` | Aurora MySQL 8.4 Serverless v2 cluster `ecommerce-aurora` (0-2 ACU, pauses when idle), its subnet group and security group (3306 from the app subnets) |
+| `db_secret.tf` | secret `ecommerce/db-credentials` (username + generated password) |
 | `dynamodb.tf` | table `OrderStatus` (order status history) |
 
 ## platform/

@@ -15,7 +15,7 @@ data "aws_subnets" "public" {
   tags = { Tier = "public" }
 }
 
-# DB password secret from step 2
-data "aws_db_instance" "mysql" {
-  db_instance_identifier = "${var.project}-mysql"
+# Database login (data layer)
+data "aws_secretsmanager_secret" "db" {
+  name = "${var.project}/db-credentials"
 }

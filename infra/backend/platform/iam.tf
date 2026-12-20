@@ -28,7 +28,7 @@ data "aws_iam_policy_document" "read_secrets" {
     resources = [
       aws_secretsmanager_secret.jwt.arn,
       aws_secretsmanager_secret.internal_api_key.arn,
-      data.aws_db_instance.mysql.master_user_secret[0].secret_arn,
+      data.aws_secretsmanager_secret.db.arn,
     ]
   }
 }

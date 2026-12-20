@@ -1,4 +1,4 @@
-# One MySQL server, each service makes its own database in it
+# OLD single MySQL server, replaced by Aurora (aurora.tf). Delete this file to remove it.
 
 # RDS needs subnets in two AZs
 resource "aws_db_subnet_group" "main" {
@@ -68,4 +68,9 @@ resource "aws_db_instance" "mysql" {
   apply_immediately        = true # apply changes right away
 
   tags = { Name = "${var.project}-mysql" }
+}
+
+output "mysql_endpoint" {
+  description = "Old MySQL server (goes away with this file)."
+  value       = aws_db_instance.mysql.address
 }

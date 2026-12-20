@@ -1,7 +1,7 @@
 # T-mart
 
 An online store: a React frontend and seven Spring Boot microservices, running on AWS
-(EKS, Lambda, RDS, CloudFront) at `https://<your-domain>` (GitHub variable `DOMAIN_NAME`),
+(EKS, Lambda, Aurora, CloudFront) at `https://<your-domain>` (GitHub variable `DOMAIN_NAME`),
 or the CloudFront address when no domain is set. Everything on AWS is built with Terraform
 and deployed by GitHub Actions.
 
@@ -16,7 +16,7 @@ Browser ─▶ <your-domain> (Route 53 DNS)
                                │                      deployed by Argo CD from this repo
                                └─ /api/payments/*  ─▶ Lambda (payment-service)
 
-Services ─▶ RDS MySQL (one database per service) and DynamoDB (OrderStatus)
+Services ─▶ Aurora MySQL Serverless v2 (one database per service) and DynamoDB (OrderStatus)
 order-service ─▶ SNS "order placed" ─▶ SQS ─▶ email Lambda (SES) and product-service (stock)
 chat-service  ─▶ Amazon Bedrock (Claude)
 Monitoring: New Relic, Datadog or Prometheus + Grafana (one at a time); pod logs in CloudWatch

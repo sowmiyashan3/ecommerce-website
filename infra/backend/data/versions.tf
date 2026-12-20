@@ -1,10 +1,15 @@
 terraform {
-  required_version = ">= 1.10"
+  required_version = ">= 1.11" # write-only password
 
   required_providers {
     aws = {
       source  = "hashicorp/aws"
       version = "~> 6.0"
+    }
+    # Generates the database password
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.7"
     }
   }
 

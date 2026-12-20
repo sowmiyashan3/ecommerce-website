@@ -1,17 +1,22 @@
 # Later layers find these by name
 
-output "mysql_endpoint" {
-  description = "Host the services connect to (only reachable from inside the VPC)."
-  value       = aws_db_instance.mysql.address
+output "aurora_endpoint" {
+  description = "Writer endpoint the services connect to (only reachable from inside the VPC)."
+  value       = aws_rds_cluster.aurora.endpoint
 }
 
-output "mysql_port" {
-  value = aws_db_instance.mysql.port
+output "aurora_version" {
+  value = aws_rds_cluster.aurora.engine_version_actual
 }
 
-output "mysql_secret_arn" {
+output "aurora_supports_global" {
+  description = "Whether this version can become an Aurora Global Database."
+  value       = data.aws_rds_engine_version.aurora.supports_global_databases
+}
+
+output "db_secret_arn" {
   description = "Secrets Manager secret holding the username and password."
-  value       = aws_db_instance.mysql.master_user_secret[0].secret_arn
+  value       = aws_secretsmanager_secret.db.arn
 }
 
 output "order_status_table" {

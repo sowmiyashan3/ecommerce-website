@@ -2,7 +2,12 @@ terraform {
   required_version = ">= 1.10"
 
   required_providers {
-    # Installs the Kubernetes chart in k8s/ecommerce-backend (kubernetes.tf).
+    # Argo CD Application in the cluster (kubernetes.tf)
+    kubernetes = {
+      source  = "hashicorp/kubernetes"
+      version = "~> 3.0"
+    }
+    # Secret chart k8s/ecommerce-secrets (kubernetes.tf)
     helm = {
       source  = "hashicorp/helm"
       version = "~> 3.0"

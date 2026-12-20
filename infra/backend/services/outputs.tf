@@ -9,7 +9,7 @@ output "health_checks" {
 }
 
 output "image_tag" {
-  description = "The git commit currently deployed."
+  description = "Build of the payment Lambda (the pods' tag is in image-tag.yaml on the deploy branch)."
   value       = local.image_tag
 }
 

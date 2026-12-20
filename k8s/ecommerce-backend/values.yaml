@@ -1,6 +1,6 @@
-# Defaults for local `helm template` runs. Terraform (infra/backend/services/
-# kubernetes.tf) passes the real values: image tag, database address, target
-# group ARNs, secrets. Everything here is overridden there.
+# Defaults. On AWS, Argo CD renders this chart with the values Terraform puts in
+# the Argo CD Application (infra/backend/services/kubernetes.tf) plus the image
+# tag from image-tag.yaml on the deploy branch.
 
 image:
   repository: 123456789012.dkr.ecr.us-east-1.amazonaws.com/ecommerce-backend
@@ -36,9 +36,9 @@ services:
     env: {}
     targetGroupArn: ""
 
-# The four secrets, put into one Kubernetes Secret.
-secrets:
-  JWT_SECRET: change-me
-  INTERNAL_API_KEY: change-me
-  DB_USERNAME: change-me
-  DB_PASSWORD: change-me
+# Secret the pods read JWT_SECRET, INTERNAL_API_KEY, DB_USERNAME, DB_PASSWORD from
+secretName: backend-secrets
+
+# Only for local runs: these values become that Secret. Empty = the Secret
+# already exists (on AWS Terraform makes it).
+secrets: {}

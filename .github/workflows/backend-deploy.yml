@@ -1,4 +1,4 @@
-# Build the backend and deploy it to EKS (Helm, via Terraform) and Lambda
+# Build the backend, then deploy: Lambda + Argo CD app via Terraform, pods via Argo CD
 name: Backend deploy
 
 on:
@@ -156,6 +156,9 @@ jobs:
     name: Deploy to EKS + Lambda
     needs: [build, images, payment]
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: write # push image-tag.yaml to the deploy branch
     defaults:
       run:
         working-directory: infra/backend/services
@@ -173,6 +176,31 @@ jobs:
         run: |
           aws ssm put-parameter --name /ecommerce/backend/image-tag \
             --type String --overwrite --value "${{ needs.build.outputs.tag }}"
+
+      # Argo CD reads the tag from image-tag.yaml on the deploy branch and rolls
+      # out the pods. GITHUB_TOKEN pushes don't start workflows, so no loop.
+      - name: Record the image tag in git (Argo CD deploys it)
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          # clone the deploy branch, or start it the first time
+          if ! git clone --quiet --depth 1 --branch deploy "$remote" /tmp/deploy 2>/dev/null; then
+            git init --quiet -b deploy /tmp/deploy
+            git -C /tmp/deploy remote add origin "$remote"
+          fi
+          cd /tmp/deploy
+          printf 'image:\n  tag: "%s"\n' "$TAG" > image-tag.yaml
+          git add image-tag.yaml
+          if git diff --cached --quiet; then
+            echo "Tag $TAG is already deployed."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet -m "Deploy backend $TAG"
+          git push --quiet origin deploy
 
       - name: Install Terraform
         uses: hashicorp/setup-terraform@v3
@@ -192,7 +220,7 @@ jobs:
       - name: terraform plan
         run: terraform plan -input=false -out=tfplan
 
-      # Helm waits until every pod is ready (a few minutes); rolls back if not
+      # Payment Lambda + the Argo CD app's settings (pods are rolled out by Argo CD)
       - name: terraform apply
         run: terraform apply -input=false tfplan
 
@@ -204,6 +232,9 @@ jobs:
             echo '```'
             terraform output
             echo
+            kubectl get applications.argoproj.io -n argocd
+            echo
             kubectl get pods -n ecommerce -o wide
             echo '```'
+            echo "Argo CD rolls out the new pods within about a minute; watch it in the Argo CD UI."
           } >> "$GITHUB_STEP_SUMMARY"

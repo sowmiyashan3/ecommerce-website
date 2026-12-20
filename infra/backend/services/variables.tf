@@ -45,3 +45,15 @@ variable "bedrock_effort" {
   type        = string
   default     = ""
 }
+
+variable "git_repo_url" {
+  description = "Git repo Argo CD reads the chart and image tag from."
+  type        = string
+  default     = "https://github.com/sowmiyashan3/ecommerce-website.git"
+}
+
+variable "deploy_branch" {
+  description = "Branch with image-tag.yaml (written by the deploy workflow)."
+  type        = string
+  default     = "deploy"
+}

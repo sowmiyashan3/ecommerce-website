@@ -44,7 +44,7 @@ spec:
             {{- end }}
           envFrom:
             - secretRef:
-                name: backend-secrets
+                name: {{ $.Values.secretName }}
           resources:
             {{- toYaml $.Values.resources | nindent 12 }}
           # Spring Boot needs ~1 minute to start: allow up to 5 minutes.

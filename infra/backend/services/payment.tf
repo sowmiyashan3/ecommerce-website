@@ -42,7 +42,7 @@ data "aws_iam_policy_document" "payment_secrets" {
     resources = [
       data.aws_secretsmanager_secret.jwt.arn,
       data.aws_secretsmanager_secret.internal_api_key.arn,
-      data.aws_db_instance.mysql.master_user_secret[0].secret_arn,
+      data.aws_secretsmanager_secret.db.arn,
     ]
   }
 }
@@ -92,7 +92,7 @@ resource "aws_lambda_function" "payment" {
 
   environment {
     variables = merge(local.lambda_service_urls, {
-      DB_URL               = "jdbc:mysql://${data.aws_db_instance.mysql.address}:${data.aws_db_instance.mysql.port}/thangamart_payment?createDatabaseIfNotExist=true"
+      DB_URL               = "jdbc:mysql://${data.aws_rds_cluster.aurora.endpoint}:${data.aws_rds_cluster.aurora.port}/thangamart_payment?createDatabaseIfNotExist=true"
       CORS_ALLOWED_ORIGINS = local.cors_allowed_origins
       AWS_ENABLED          = "false" # payment events are just logged
       # One request at a time, so 2 connections is enough
@@ -101,7 +101,7 @@ resource "aws_lambda_function" "payment" {
       # Not the secrets themselves, only where to find them (read at start-up).
       JWT_SECRET_ARN       = data.aws_secretsmanager_secret.jwt.arn
       INTERNAL_API_KEY_ARN = data.aws_secretsmanager_secret.internal_api_key.arn
-      DB_SECRET_ARN        = data.aws_db_instance.mysql.master_user_secret[0].secret_arn
+      DB_SECRET_ARN        = data.aws_secretsmanager_secret.db.arn
     })
   }
 

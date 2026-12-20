@@ -22,7 +22,7 @@ locals {
       ADMIN_EMAILS                             = var.admin_emails
       AWS_ENABLED                              = "false" # order + product turn it on (pod_identity.tf)
       AWS_REGION                               = var.region
-      SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE = "4" # small DB pools: the db.t4g.micro has few connections
+      SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE = "4" # small DB pools
       SPRING_DATASOURCE_HIKARI_MINIMUMIDLE     = "1"
     })
     services = {
@@ -30,7 +30,7 @@ locals {
         port = svc.port
         path = svc.path
         env = merge(
-          { DB_URL = "jdbc:mysql://${data.aws_db_instance.mysql.address}:${data.aws_db_instance.mysql.port}/${svc.database}?createDatabaseIfNotExist=true" },
+          { DB_URL = "jdbc:mysql://${data.aws_rds_cluster.aurora.endpoint}:${data.aws_rds_cluster.aurora.port}/${svc.database}?createDatabaseIfNotExist=true" },
           lookup(local.aws_env, name, {}),
         )
         targetGroupArn = aws_lb_target_group.service[name].arn

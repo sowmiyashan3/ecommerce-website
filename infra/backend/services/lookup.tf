@@ -12,8 +12,13 @@ data "aws_subnets" "app" {
   tags = { Tier = "app" }
 }
 
-data "aws_db_instance" "mysql" {
-  db_instance_identifier = "${var.project}-mysql"
+# Aurora cluster and its login (data layer)
+data "aws_rds_cluster" "aurora" {
+  cluster_identifier = "${var.project}-aurora"
+}
+
+data "aws_secretsmanager_secret" "db" {
+  name = "${var.project}/db-credentials"
 }
 
 data "aws_ecr_repository" "backend" {
@@ -63,5 +68,5 @@ data "aws_secretsmanager_secret_version" "internal_api_key" {
 }
 
 data "aws_secretsmanager_secret_version" "db" {
-  secret_id = data.aws_db_instance.mysql.master_user_secret[0].secret_arn
+  secret_id = data.aws_secretsmanager_secret.db.id
 }

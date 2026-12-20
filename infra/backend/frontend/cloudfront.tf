@@ -14,7 +14,7 @@ resource "aws_cloudfront_function" "spa" {
   runtime = "cloudfront-js-2.0"
   comment = "Redirect to the main domain; index.html for page URLs"
   publish = true
-  code    = templatefile("${path.module}/spa-rewrite.js", { main_host = var.site_domain })
+  code    = templatefile("${path.module}/spa-rewrite.js", { main_host = var.domain_name })
 }
 
 resource "aws_cloudfront_distribution" "site" {

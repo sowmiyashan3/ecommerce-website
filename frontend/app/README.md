@@ -10,7 +10,7 @@ npm run build    # production build in build/
 Settings (see `.env.example`):
 
 * `REACT_APP_API_URL` - base URL of the API load balancer for production builds,
-  e.g. `https://internal.thangamart.co.in`. Leave empty for local development.
+  e.g. `https://api.example.com`. Leave empty for local development.
 * `REACT_APP_CURRENCY` / `REACT_APP_LOCALE` - how prices are shown (default INR / en-IN).
 
 Product images come from the API (`primaryImage`, `imageUrls`). Sample placeholder images

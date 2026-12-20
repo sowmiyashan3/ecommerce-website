@@ -16,13 +16,13 @@ variable "price_class" {
   default     = "PriceClass_100"
 }
 
-variable "site_domain" {
-  description = "Custom domain for the site (GitHub variable DOMAIN_NAME), like thangamart.co.in. Empty = only the cloudfront.net address. Set it only after GoDaddy points at Route 53 (dns layer)."
+variable "domain_name" {
+  description = "Custom domain (GitHub variable DOMAIN_NAME). Empty = only the cloudfront.net address."
   type        = string
   default     = ""
 
   validation {
-    condition     = var.site_domain == "" || (can(regex("^([a-z0-9-]+\\.)+[a-z]{2,}$", var.site_domain)) && !startswith(var.site_domain, "www."))
-    error_message = "Use the bare domain in lower case, like thangamart.co.in (no www, no https://)."
+    condition     = var.domain_name == "" || (can(regex("^([a-z0-9-]+\\.)+[a-z]{2,}$", var.domain_name)) && !startswith(var.domain_name, "www."))
+    error_message = "Use the bare domain in lower case, like example.com (no www, no https://)."
   }
 }

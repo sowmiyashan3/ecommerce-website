@@ -11,12 +11,11 @@ variable "project" {
 }
 
 variable "domain_name" {
-  description = "The domain bought at GoDaddy, without www or https://."
+  description = "The domain bought at GoDaddy (GitHub variable DOMAIN_NAME)."
   type        = string
-  default     = "thangamart.co.in"
 
   validation {
     condition     = can(regex("^([a-z0-9-]+\\.)+[a-z]{2,}$", var.domain_name)) && !startswith(var.domain_name, "www.")
-    error_message = "Use the bare domain in lower case, like thangamart.co.in (no www, no https://)."
+    error_message = "Use the bare domain in lower case, like example.com (no www, no https://). Set the DOMAIN_NAME variable first."
   }
 }

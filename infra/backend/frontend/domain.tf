@@ -1,16 +1,16 @@
-# Custom domain, only when site_domain (DOMAIN_NAME) is set
+# Custom domain, only when DOMAIN_NAME is set
 
 locals {
-  use_domain = var.site_domain != ""
+  use_domain = var.domain_name != ""
   # main domain + www
-  site_names = local.use_domain ? [var.site_domain, "www.${var.site_domain}"] : []
-  site_url   = local.use_domain ? "https://${var.site_domain}" : "https://${aws_cloudfront_distribution.site.domain_name}"
+  site_names = local.use_domain ? [var.domain_name, "www.${var.domain_name}"] : []
+  site_url   = local.use_domain ? "https://${var.domain_name}" : "https://${aws_cloudfront_distribution.site.domain_name}"
 }
 
 # The hosted zone made by the dns layer
 data "aws_route53_zone" "site" {
   count        = local.use_domain ? 1 : 0
-  name         = var.site_domain
+  name         = var.domain_name
   private_zone = false
 }
 
@@ -18,8 +18,8 @@ data "aws_route53_zone" "site" {
 resource "aws_acm_certificate" "site" {
   count                     = local.use_domain ? 1 : 0
   region                    = "us-east-1"
-  domain_name               = var.site_domain
-  subject_alternative_names = ["www.${var.site_domain}"]
+  domain_name               = var.domain_name
+  subject_alternative_names = ["www.${var.domain_name}"]
   validation_method         = "DNS"
 
   lifecycle {

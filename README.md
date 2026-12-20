@@ -1,17 +1,19 @@
 # T-mart
 
 An online store: a React frontend and seven Spring Boot microservices, running on AWS
-(EKS, Lambda, RDS, CloudFront) at **https://thangamart.co.in**. Everything on AWS is
-built with Terraform and deployed by GitHub Actions.
+(EKS, Lambda, RDS, CloudFront) at `https://<your-domain>` (GitHub variable `DOMAIN_NAME`),
+or the CloudFront address when no domain is set. Everything on AWS is built with Terraform
+and deployed by GitHub Actions.
 
 ## Architecture
 
 ```
-Browser ─▶ thangamart.co.in (Route 53 DNS)
+Browser ─▶ <your-domain> (Route 53 DNS)
         ─▶ CloudFront (HTTPS, ACM certificate)
              ├─ /*        ─▶ S3 bucket: the React build
              └─ /api/*    ─▶ Application Load Balancer (path routing)
-                               ├─ /api/<service>/* ─▶ pods on EKS (auth, user, product, cart, order, chat)
+                               ├─ /api/<service>/* ─▶ pods on EKS (auth, user, product, cart, order, chat),
+                               │                      deployed by Argo CD from this repo
                                └─ /api/payments/*  ─▶ Lambda (payment-service)
 
 Services ─▶ RDS MySQL (one database per service) and DynamoDB (OrderStatus)
@@ -39,7 +41,8 @@ so the load balancer routes by path without rewriting.
 |---|---|
 | `frontend/app/` | React (Create React App + Tailwind) |
 | `backend/` | Maven multi-module project: `common` (JWT security, error handling, service client) + one folder per service; `Dockerfile`, `docker-compose.yml`, `.env.example` |
-| `k8s/ecommerce-backend/` | Helm chart that runs the services on EKS |
+| `k8s/ecommerce-backend/` | Helm chart that runs the services on EKS (Argo CD renders it) |
+| `k8s/ecommerce-secrets/` | small chart for the Secret with the JWT key, internal API key and DB login |
 | `k8s/newrelic-apm/` | New Relic Java agent setup (used when New Relic is the monitoring tool) |
 | `infra/` | Terraform: `bootstrap/` (state bucket, GitHub role) and `backend/` (all AWS layers). See [infra/backend/README.md](infra/backend/README.md) |
 | `.github/workflows/` | CI/CD, below |
@@ -88,13 +91,18 @@ in `frontend/app/`.
 ## On AWS
 
 The infrastructure is split into Terraform layers in `infra/backend/` (network, data,
-platform, events, eks, services, monitoring, dns, frontend), each with its own state in S3.
+platform, events, eks, gitops, services, monitoring, dns, frontend), each with its own state in S3.
 GitHub Actions logs in to AWS through OIDC, so no AWS keys are stored in GitHub.
+
+**GitOps with Argo CD.** Argo CD runs in the cluster and keeps the backend the same as git:
+the chart `k8s/ecommerce-backend` on `main`, the settings Terraform writes into the Argo CD
+Application, and the image tag in `image-tag.yaml` on the `deploy` branch. A deploy changes
+that one file; Argo CD then rolls the pods over. Rolling back = reverting that commit.
 
 | Workflow | Runs |
 |---|---|
 | `backend-infra.yml` | by hand: plan, apply or destroy one layer |
-| `backend-deploy.yml` | on push to `backend/**`, `infra/backend/services/**`, `k8s/ecommerce-backend/**`: tests, builds images to ECR, uploads the payment Lambda, applies `services` (Helm upgrade) |
+| `backend-deploy.yml` | on push to `backend/**`, `infra/backend/services/**`, `k8s/ecommerce-backend/**`: tests, builds images to ECR, uploads the payment Lambda, writes the new tag to `image-tag.yaml` on the `deploy` branch, applies `services` |
 | `frontend-deploy.yml` | on push to `frontend/app/**`: builds React, uploads to S3, clears the CloudFront cache |
 | `lint.yml` | ESLint on the frontend for pull requests and other branches |
 

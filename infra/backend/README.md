@@ -4,7 +4,7 @@ Each folder is one Terraform **layer** with its own state (`backend/<layer>/terr
 in the `ecommerce-tfstate-<account>` bucket). Layers find each other by name or tag.
 Every layer has `versions.tf` (providers, state key, tags), `variables.tf` and `outputs.tf`.
 
-Create order: `network` → `data` → `platform` → `events` → `eks` → `services` → `monitoring` → `dns` → `frontend`.
+Create order: `network` → `data` → `platform` → `events` → `eks` → `gitops` → `services` → `monitoring` → `dns` → `frontend`.
 Destroy in reverse, but keep `dns` (a new zone gets new name servers).
 
 ## network/
@@ -46,11 +46,16 @@ Destroy in reverse, but keep `dns` (a new zone gets new name servers).
 | `access.tf` | kubectl access for the GitHub role and `EKS_ADMIN_ARN` |
 | `security_groups.tf` | load balancer → pods on 8081-8087 |
 
+## gitops/
+| File | Purpose |
+|---|---|
+| `argocd.tf` | Argo CD (Helm chart `argo-cd`) in namespace `argocd`; UI through `kubectl port-forward` |
+
 ## services/
 | File | Purpose |
 |---|---|
 | `services.tf` | the six services: port, path, database |
-| `kubernetes.tf` | installs the Helm chart `k8s/ecommerce-backend` |
+| `kubernetes.tf` | Secret `ecommerce-secrets` (chart `k8s/ecommerce-secrets`) and the Argo CD Application `backend`: chart `k8s/ecommerce-backend` from `main` + Terraform's values + `image-tag.yaml` from the `deploy` branch |
 | `target_groups.tf` | target group + `/api/<svc>/*` rule per service |
 | `pod_identity.tf` | AWS access for order, product and chat pods |
 | `payment.tf` | payment-service as Lambda `ecommerce-payment` |
@@ -66,7 +71,7 @@ Destroy in reverse, but keep `dns` (a new zone gets new name servers).
 ## dns/
 | File | Purpose |
 |---|---|
-| `zone.tf` | Route 53 hosted zone for `thangamart.co.in`; its name servers are set at GoDaddy |
+| `zone.tf` | Route 53 hosted zone for `DOMAIN_NAME`; its name servers are set at GoDaddy |
 
 ## frontend/
 | File | Purpose |

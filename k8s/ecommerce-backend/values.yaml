@@ -8,6 +8,9 @@ image:
 
 replicas: 1
 
+# Actuator port for /actuator/prometheus (not behind the load balancer)
+metricsPort: 8090
+
 # Per pod. Requests = what the scheduler reserves on a node; the memory limit
 # is a hard cap (the JVM uses 75% of it, see backend/Dockerfile.runtime).
 resources:

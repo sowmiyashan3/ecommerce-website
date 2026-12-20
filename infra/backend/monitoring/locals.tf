@@ -2,7 +2,7 @@ locals {
   has_newrelic_key = nonsensitive(var.newrelic_license_key != "")
   has_datadog_key  = nonsensitive(var.datadog_api_key != "")
 
-  # "" (an unset GitHub variable) counts as auto.
+  # Empty GitHub variable counts as auto
   tool_choice = var.monitoring_tool == "" ? "auto" : var.monitoring_tool
   tool = (
     local.tool_choice != "auto" ? local.tool_choice :
@@ -12,13 +12,14 @@ locals {
 
   newrelic_enabled = local.tool == "newrelic"
   datadog_enabled  = local.tool == "datadog"
+  prom_enabled     = local.tool == "prometheus"
 
-  # The namespace our six services run in (services layer).
+  # Namespace of the six services
   app_namespace = var.project
   cluster_name  = data.aws_eks_cluster.main.name
 }
 
-# Fail early with a clear message instead of half-installing.
+# Fail early if the chosen tool has no key
 resource "terraform_data" "checks" {
   lifecycle {
     precondition {

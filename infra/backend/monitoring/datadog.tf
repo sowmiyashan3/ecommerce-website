@@ -1,18 +1,4 @@
-# ---------------------------------------------------------------------------
-# Datadog: the "datadog" Helm chart, in namespace "datadog".
-#
-#   Agent (one per node)  node, pod, container metrics; every pod's log;
-#                         receives traces from the Java tracer
-#   Cluster Agent         cluster-wide data (deployments, events) and the
-#                         admission webhook that injects the Java tracer
-#
-# APM ("Single Step Instrumentation"): every pod started in namespace
-# "ecommerce" gets the dd-java-agent added by the Cluster Agent. No code or Dockerfile change. Each pod shows up as a service
-# named after its app.kubernetes.io/name label (auth-service, ...).
-#
-# 14-day free trial; after that it's paid per host, so destroy this layer
-# (or set MONITORING_TOOL to newrelic / none and apply) when the trial ends.
-# ---------------------------------------------------------------------------
+# Datadog Agent + Cluster Agent: metrics, logs and the Java tracer
 
 resource "helm_release" "datadog" {
   count = local.datadog_enabled ? 1 : 0
@@ -30,7 +16,7 @@ resource "helm_release" "datadog" {
       clusterName = local.cluster_name
       tags        = ["env:${var.environment}", "project:${var.project}"]
 
-      # Every container's stdout -> Datadog Logs.
+      # Send every container's logs
       logs = {
         enabled             = true
         containerCollectAll = true
@@ -55,14 +41,14 @@ resource "helm_release" "datadog" {
                   fieldRef = { fieldPath = "metadata.labels['app.kubernetes.io/name']" }
                 }
               },
-              # Join each request's log lines to its trace.
+              # Link log lines to traces
               { name = "DD_LOGS_INJECTION", value = "true" },
             ]
           }]
         }
       }
 
-      # Not needed here; off keeps the agent small.
+      # Not needed, keeps the agent small
       processAgent = {
         processCollection = false
       }

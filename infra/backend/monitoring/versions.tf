@@ -2,7 +2,7 @@ terraform {
   required_version = ">= 1.10"
 
   required_providers {
-    # Installs the New Relic and Datadog charts into the cluster.
+    # Installs the monitoring charts
     helm = {
       source  = "hashicorp/helm"
       version = "~> 3.0"
@@ -10,6 +10,11 @@ terraform {
     aws = {
       source  = "hashicorp/aws"
       version = "~> 6.0"
+    }
+    # Grafana admin password
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.7"
     }
   }
 
@@ -33,8 +38,7 @@ provider "aws" {
   }
 }
 
-# Same login as the services layer: a fresh EKS token from the AWS credentials
-# Terraform already has.
+# Log in to EKS with the AWS credentials
 provider "helm" {
   kubernetes = {
     host                   = data.aws_eks_cluster.main.endpoint

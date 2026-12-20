@@ -2,4 +2,4 @@ apiVersion: v2
 name: newrelic-apm
 description: Tells New Relic's k8s-agents-operator to add the Java agent to every pod in the app namespace.
 type: application
-version: 0.1.0
+version: 0.1.1

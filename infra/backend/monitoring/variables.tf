@@ -41,16 +41,18 @@ variable "monitoring_tool" {
     The ONE tool installed in the cluster, with everything it does (node and
     pod metrics, logs, Java APM). Both keys can stay in GitHub; only this one
     is used.
-      auto     = New Relic if its key is set, else Datadog if its key is set
-      newrelic / datadog / none
+      auto       = New Relic if its key is set, else Datadog if its key is set
+      newrelic / datadog
+      prometheus = Prometheus + Grafana inside the cluster (no account, no key)
+      none
     The workflow fills it from the GitHub variable MONITORING_TOOL.
   EOT
   type        = string
   default     = "auto"
 
   validation {
-    condition     = contains(["", "auto", "newrelic", "datadog", "none"], var.monitoring_tool)
-    error_message = "monitoring_tool must be auto, newrelic, datadog or none."
+    condition     = contains(["", "auto", "newrelic", "datadog", "prometheus", "none"], var.monitoring_tool)
+    error_message = "monitoring_tool must be auto, newrelic, datadog, prometheus or none."
   }
 }
 

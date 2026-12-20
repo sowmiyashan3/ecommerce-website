@@ -44,7 +44,7 @@ env:
   TF_VAR_bedrock_model_id: ${{ vars.BEDROCK_MODEL_ID }}
   # eks layer: your IAM user ARN (variable or secret EKS_ADMIN_ARN), so kubectl works from your laptop
   TF_VAR_admin_user_arn: ${{ vars.EKS_ADMIN_ARN || secrets.EKS_ADMIN_ARN }}
-  # monitoring layer: MONITORING_TOOL picks ONE tool (newrelic / datadog / none); both keys can stay
+  # monitoring layer: MONITORING_TOOL picks ONE tool (newrelic / datadog / prometheus / none); both keys can stay
   TF_VAR_newrelic_license_key: ${{ secrets.NEW_RELIC_LICENSE_KEY }}
   TF_VAR_datadog_api_key: ${{ secrets.DATADOG_API_KEY }}
   TF_VAR_datadog_site: ${{ vars.DATADOG_SITE }}

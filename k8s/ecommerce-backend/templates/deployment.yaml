@@ -31,8 +31,12 @@ spec:
           ports:
             - name: http
               containerPort: {{ $svc.port }}
+            # Actuator port, only Prometheus uses it
+            - name: metrics
+              containerPort: {{ $.Values.metricsPort }}
           # Service-specific settings win over the shared ones (commonEnv).
-          {{- $env := merge (dict "SERVER_PORT" (toString $svc.port)) ($svc.env | default dict) $.Values.commonEnv }}
+          {{- $metricsEnv := dict "MANAGEMENT_SERVER_PORT" (toString $.Values.metricsPort) "MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE" "health,prometheus" }}
+          {{- $env := merge (dict "SERVER_PORT" (toString $svc.port)) ($svc.env | default dict) $.Values.commonEnv $metricsEnv }}
           env:
             {{- range $key, $value := $env }}
             - name: {{ $key }}

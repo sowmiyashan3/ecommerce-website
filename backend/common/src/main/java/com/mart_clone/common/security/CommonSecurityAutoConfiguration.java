@@ -52,6 +52,8 @@ public class CommonSecurityAutoConfiguration {
             .authorizeHttpRequests(auth -> {
                 auth.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll();
                 auth.requestMatchers("/health", "/actuator/health/**", "/error").permitAll();
+                // Prometheus scrapes this on the private management port
+                auth.requestMatchers("/actuator/prometheus").permitAll();
                 props.getPublicPaths().forEach(p -> auth.requestMatchers(p).permitAll());
                 props.getPublicGetPaths().forEach(p -> auth.requestMatchers(HttpMethod.GET, p).permitAll());
                 auth.anyRequest().authenticated();

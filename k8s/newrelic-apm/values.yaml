@@ -1,6 +1,5 @@
-# Terraform (infra/backend/monitoring/newrelic.tf) passes the real value.
+# Terraform passes the real value
 appNamespace: ecommerce
 
-# New Relic's Java agent image. "latest" = newest agent on every pod start;
-# pin it (e.g. newrelic/newrelic-java-init:8.x.y) if you want repeatable builds.
+# New Relic Java agent image
 javaAgentImage: newrelic/newrelic-java-init:latest

@@ -1,25 +1,10 @@
-# ---------------------------------------------------------------------------
-# CloudWatch Logs: every pod's output, kept 7 days.
-#
-# The EKS add-on "amazon-cloudwatch-observability" runs Fluent Bit on each
-# node (namespace amazon-cloudwatch). It reads the container log files and
-# ships them to CloudWatch Logs. Metrics (Container Insights) and Application
-# Signals are switched OFF: logs only, the cheap part.
-#
-#   /aws/containerinsights/ecommerce/application   your pods (and the agents)
-#   /aws/containerinsights/ecommerce/dataplane     kubelet / container runtime
-#   /aws/containerinsights/ecommerce/host          node OS logs
-#
-# Price: $0.50 per GB ingested + $0.03 per GB-month stored; the first 5 GB
-# a month are free. A few days of this app stays well inside that.
-# ---------------------------------------------------------------------------
+# Pod logs to CloudWatch Logs (EKS add-on, logs only, kept 7 days)
 
 locals {
   cw_log_groups = toset(["application", "dataplane", "host"])
 }
 
-# Made here (not by Fluent Bit) so they get a 7-day retention instead of
-# "never expire", and so `destroy` removes them.
+# Log groups made here so they get 7-day retention
 resource "aws_cloudwatch_log_group" "eks" {
   for_each = var.cloudwatch_logs ? local.cw_log_groups : toset([])
 
@@ -27,8 +12,7 @@ resource "aws_cloudwatch_log_group" "eks" {
   retention_in_days = var.cloudwatch_log_retention_days
 }
 
-# IAM role for the add-on's pods, handed over with Pod Identity (same as
-# order/product/chat). AWS's managed policy: write logs and metrics.
+# Role for the add-on's pods (Pod Identity)
 resource "aws_iam_role" "cloudwatch" {
   count = var.cloudwatch_logs ? 1 : 0
 
@@ -63,7 +47,7 @@ resource "aws_eks_addon" "cloudwatch" {
   addon_name    = "amazon-cloudwatch-observability"
   addon_version = data.aws_eks_addon_version.cloudwatch.version
 
-  # Logs only: no Container Insights metrics, no Application Signals.
+  # Logs only, no Container Insights metrics
   configuration_values = jsonencode({
     containerLogs      = { enabled = true }
     containerInsights  = { enabled = false }

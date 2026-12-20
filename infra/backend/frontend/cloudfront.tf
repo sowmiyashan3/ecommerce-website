@@ -12,9 +12,9 @@ resource "aws_cloudfront_origin_access_control" "site" {
 resource "aws_cloudfront_function" "spa" {
   name    = "${var.project}-spa-rewrite"
   runtime = "cloudfront-js-2.0"
-  comment = "React Router: send index.html for page URLs"
+  comment = "Redirect to the main domain; index.html for page URLs"
   publish = true
-  code    = file("${path.module}/spa-rewrite.js")
+  code    = templatefile("${path.module}/spa-rewrite.js", { main_host = var.site_domain })
 }
 
 resource "aws_cloudfront_distribution" "site" {
@@ -25,6 +25,9 @@ resource "aws_cloudfront_distribution" "site" {
   http_version        = "http2and3"
   is_ipv6_enabled     = true
   wait_for_deployment = true # wait until the site is live (~5 min)
+
+  # domain + www (empty = cloudfront.net only)
+  aliases = local.site_names
 
   origin {
     origin_id                = "s3-site"
@@ -78,8 +81,12 @@ resource "aws_cloudfront_distribution" "site" {
     }
   }
 
+  # Our certificate with a domain, else CloudFront's own
   viewer_certificate {
-    cloudfront_default_certificate = true # https://dxxxx.cloudfront.net
+    cloudfront_default_certificate = !local.use_domain
+    acm_certificate_arn            = local.use_domain ? aws_acm_certificate_validation.site[0].certificate_arn : null
+    ssl_support_method             = local.use_domain ? "sni-only" : null
+    minimum_protocol_version       = local.use_domain ? "TLSv1.2_2021" : "TLSv1"
   }
 
   tags = { Name = "${var.project}-frontend" }

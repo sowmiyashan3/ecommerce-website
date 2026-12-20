@@ -2,7 +2,7 @@
 resource "aws_ssm_parameter" "url" {
   name  = "/${var.project}/frontend/url"
   type  = "String"
-  value = "https://${aws_cloudfront_distribution.site.domain_name}"
+  value = local.site_url
 }
 
 resource "aws_ssm_parameter" "bucket" {

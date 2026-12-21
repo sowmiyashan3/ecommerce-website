@@ -13,10 +13,6 @@ data "aws_lb" "standby" {
   name   = "${var.project}-alb"
 }
 
-data "aws_lb_target_group" "watched" {
-  name = "${var.project}-${var.watched_service}"
-}
-
 # Where the writer moves to
 data "aws_rds_cluster" "standby" {
   region             = var.dr_region

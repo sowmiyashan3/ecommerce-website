@@ -5,7 +5,7 @@ resource "aws_lb" "main" {
   load_balancer_type = "application"
   internal           = false
   subnets            = data.aws_subnets.public.ids
-  security_groups    = [aws_security_group.alb.id]
+  security_groups    = concat([aws_security_group.alb.id], aws_security_group.alb_health[*].id)
 
   idle_timeout               = 120   # chatbot replies can be slow
   drop_invalid_header_fields = true  # security best practice

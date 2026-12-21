@@ -34,7 +34,7 @@ run there too (state `backend/<region>/<layer>/terraform.tfstate`), then `failov
 |---|---|
 | `ecr.tf` | image repo `ecommerce-backend`, tags `<service>-<git sha>` |
 | `alb.tf` | public load balancer `ecommerce-alb` (HTTP :80) |
-| `security_groups.tf` | load balancer (CloudFront only) and payment Lambda groups |
+| `security_groups.tf` | load balancer (CloudFront only, + Route 53 health checkers with a standby) and payment Lambda groups |
 | `secrets.tf` | `ecommerce/jwt-secret`, `ecommerce/internal-api-key`, copied to the standby region |
 | `artifacts.tf` | bucket for the payment Lambda zip |
 | `locals.tf` | service ports, region name suffix |
@@ -93,6 +93,6 @@ run there too (state `backend/<region>/<layer>/terraform.tfstate`), then `failov
 ## failover/
 | File | Purpose |
 |---|---|
-| `health.tf` | alarm "no healthy product pod" in the main region + Route 53 health check on it |
+| `health.tf` | Route 53 HTTP health check on the main load balancer (`/api/products/health`) + alarm on it |
 | `dns.tf` | `api-origin.<your-domain>`: main load balancer, standby one when unhealthy |
 | `lambda.tf`, `lambda/db_failover.py` | Lambda in the standby region, every minute: moves the database writer there when the main region is down |

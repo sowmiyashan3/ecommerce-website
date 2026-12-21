@@ -64,3 +64,28 @@ resource "aws_vpc_security_group_egress_rule" "tasks_all" {
   ip_protocol       = "-1"
   cidr_ipv4         = "0.0.0.0/0"
 }
+
+# Main region with a standby: Route 53 health checkers may call the load balancer
+# (own group, the prefix list is big)
+data "aws_ec2_managed_prefix_list" "route53_health" {
+  count = local.is_primary && local.global_on ? 1 : 0
+  name  = "com.amazonaws.${var.region}.route53-healthchecks"
+}
+
+resource "aws_security_group" "alb_health" {
+  count       = local.is_primary && local.global_on ? 1 : 0
+  name        = "${var.project}-alb-health"
+  description = "Route 53 health checks to the load balancer"
+  vpc_id      = data.aws_vpc.backend.id
+  tags        = { Name = "${var.project}-alb-health" }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "alb_health" {
+  count             = local.is_primary && local.global_on ? 1 : 0
+  security_group_id = aws_security_group.alb_health[0].id
+  description       = "HTTP from Route 53 health checkers"
+  ip_protocol       = "tcp"
+  from_port         = 80
+  to_port           = 80
+  prefix_list_id    = data.aws_ec2_managed_prefix_list.route53_health[0].id
+}

@@ -31,7 +31,7 @@ CloudFront /api/* ─▶ api-origin.<your-domain> (Route 53 failover record)
                        └─ SECONDARY: standby region load balancer
 Aurora Global Database: writer in the main region, copy in the standby region.
 Services in both regions use its global writer endpoint, which follows the writer.
-Health check = CloudWatch alarm "no healthy product-service pod" in the main region.
+Health check = Route 53 calls the main load balancer's /api/products/health every 10 seconds.
 Lambda in the standby region (every minute): main region down ─▶ move the writer there
   (switchover if the main region still answers, else failover).
 DynamoDB OrderStatus is a global table; secrets are copied; images are pushed to both regions.

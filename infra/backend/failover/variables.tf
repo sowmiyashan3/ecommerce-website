@@ -37,7 +37,7 @@ variable "domain_name" {
 }
 
 variable "watched_service" {
-  description = "Target group whose healthy pod count decides if the main region is up."
+  description = "Service whose /api/<name>s/health decides if the main region is up."
   type        = string
   default     = "product"
 }

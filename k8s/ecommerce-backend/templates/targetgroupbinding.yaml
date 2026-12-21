@@ -1,0 +1,21 @@
+# Connects each Service to the ALB target group Terraform already made. EKS
+# Auto Mode's load balancer controller then registers the pods' IPs in it and
+# keeps it up to date as pods come and go. (The ALB, its listener and path
+# rules stay in Terraform; Kubernetes only fills in the targets.)
+{{- range $name, $svc := .Values.services }}
+{{- if $svc.targetGroupArn }}
+---
+apiVersion: eks.amazonaws.com/v1
+kind: TargetGroupBinding
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "svc.labels" (dict "name" $name) | nindent 4 }}
+spec:
+  serviceRef:
+    name: {{ $name }}
+    port: {{ $svc.port }}
+  targetGroupARN: {{ $svc.targetGroupArn }}
+  targetType: ip
+{{- end }}
+{{- end }}

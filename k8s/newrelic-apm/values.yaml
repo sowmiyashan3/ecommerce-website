@@ -1,0 +1,5 @@
+# Terraform passes the real value
+appNamespace: ecommerce
+
+# New Relic Java agent image
+javaAgentImage: newrelic/newrelic-java-init:latest

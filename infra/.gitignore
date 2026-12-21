@@ -1,0 +1,8 @@
+# Terraform working files. Never commit state: it can contain secrets.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+# .terraform.lock.hcl SHOULD be committed (it pins provider versions).
+build/

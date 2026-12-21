@@ -1,0 +1,48 @@
+server:
+  port: ${SERVER_PORT:8085}
+  servlet:
+    context-path: /api/orders   # health check: /api/orders/health
+  forward-headers-strategy: framework
+  tomcat:
+    redirect-context-root: false   # so POST /api/products is not redirected to /api/products/
+
+spring:
+  application:
+    name: order-service
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/thangamart_order?createDatabaseIfNotExist=true}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: ${JPA_DDL_AUTO:update}
+    open-in-view: false
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:}
+  services:
+    internal-api-key: ${INTERNAL_API_KEY:}
+    urls:
+      product: ${PRODUCT_SERVICE_URL:http://localhost:8083/api/products}
+      user: ${USER_SERVICE_URL:http://localhost:8082/api/users}
+  aws:
+    enabled: ${AWS_ENABLED:false}
+    region: ${AWS_REGION:us-east-1}
+    sns:
+      # SNS topic for order events
+      order-placed-topic-arn: ${ORDER_PLACED_TOPIC_ARN:}
+    sqs:
+      # Older single-queue setup, used only when the SNS topic above is empty.
+      order-created-queue-url: ${ORDER_CREATED_QUEUE_URL:}
+    dynamodb:
+      order-status-table: ${ORDER_STATUS_TABLE:OrderStatus}
+  security:
+    public-paths: /internal/**   # uses the internal API key
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

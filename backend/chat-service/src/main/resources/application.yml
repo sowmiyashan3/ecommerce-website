@@ -1,0 +1,47 @@
+server:
+  port: ${SERVER_PORT:8087}
+  servlet:
+    context-path: /api/chat   # health check: /api/chat/health
+  forward-headers-strategy: framework
+  tomcat:
+    redirect-context-root: false   # so POST /api/products is not redirected to /api/products/
+
+spring:
+  application:
+    name: chat-service
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/thangamart_chat?createDatabaseIfNotExist=true}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: ${JPA_DDL_AUTO:update}
+    open-in-view: false
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:}
+  services:
+    # Services the chatbot reads from
+    urls:
+      product: ${PRODUCT_SERVICE_URL:http://localhost:8083/api/products}
+      order: ${ORDER_SERVICE_URL:http://localhost:8085/api/orders}
+  aws:
+    region: ${AWS_REGION:us-east-1}
+  bedrock:
+    # Bedrock model ID (any model with tool use)
+    model-id: ${BEDROCK_MODEL_ID:}
+    max-tokens: ${BEDROCK_MAX_TOKENS:4096}
+    # Optional, leave empty for Claude
+    temperature: ${BEDROCK_TEMPERATURE:}
+    # Optional effort (Claude only)
+    effort: ${BEDROCK_EFFORT:}
+  security:
+    public-paths: /message,/conversation   # guests can chat too
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

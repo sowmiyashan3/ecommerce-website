@@ -1,0 +1,2 @@
+com.mart_clone.common.security.CommonSecurityAutoConfiguration
+com.mart_clone.common.web.CommonWebAutoConfiguration

@@ -1,0 +1,91 @@
+# Run everything locally: cp .env.example .env, then docker compose up --build
+
+x-service: &service
+  restart: unless-stopped
+  env_file: .env
+  depends_on:
+    mysql:
+      condition: service_healthy
+
+x-db: &db
+  DB_USERNAME: root
+  DB_PASSWORD: ${DB_PASSWORD}
+
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD}
+    ports: ["3306:3306"]
+    volumes: [mysql-data:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${DB_PASSWORD}"]
+      interval: 5s
+      retries: 20
+
+  auth-service:
+    <<: *service
+    build: { context: ., args: { SERVICE: auth-service } }
+    ports: ["8081:8081"]
+    environment:
+      <<: *db
+      DB_URL: jdbc:mysql://mysql:3306/thangamart_auth?createDatabaseIfNotExist=true
+
+  user-service:
+    <<: *service
+    build: { context: ., args: { SERVICE: user-service } }
+    ports: ["8082:8082"]
+    environment:
+      <<: *db
+      DB_URL: jdbc:mysql://mysql:3306/thangamart_user?createDatabaseIfNotExist=true
+      AUTH_SERVICE_URL: http://auth-service:8081/api/auth
+
+  product-service:
+    <<: *service
+    build: { context: ., args: { SERVICE: product-service } }
+    ports: ["8083:8083"]
+    environment:
+      <<: *db
+      DB_URL: jdbc:mysql://mysql:3306/thangamart_product?createDatabaseIfNotExist=true
+
+  cart-service:
+    <<: *service
+    build: { context: ., args: { SERVICE: cart-service } }
+    ports: ["8084:8084"]
+    environment:
+      <<: *db
+      DB_URL: jdbc:mysql://mysql:3306/thangamart_cart?createDatabaseIfNotExist=true
+      PRODUCT_SERVICE_URL: http://product-service:8083/api/products
+
+  order-service:
+    <<: *service
+    build: { context: ., args: { SERVICE: order-service } }
+    ports: ["8085:8085"]
+    environment:
+      <<: *db
+      DB_URL: jdbc:mysql://mysql:3306/thangamart_order?createDatabaseIfNotExist=true
+      PRODUCT_SERVICE_URL: http://product-service:8083/api/products
+      USER_SERVICE_URL: http://user-service:8082/api/users
+
+  payment-service:
+    <<: *service
+    build: { context: ., args: { SERVICE: payment-service } }
+    ports: ["8086:8086"]
+    environment:
+      <<: *db
+      DB_URL: jdbc:mysql://mysql:3306/thangamart_payment?createDatabaseIfNotExist=true
+      ORDER_SERVICE_URL: http://order-service:8085/api/orders
+
+  chat-service:
+    <<: *service
+    build: { context: ., args: { SERVICE: chat-service } }
+    ports: ["8087:8087"]
+    environment:
+      <<: *db
+      DB_URL: jdbc:mysql://mysql:3306/thangamart_chat?createDatabaseIfNotExist=true
+      # The chatbot reads real products and the customer's orders from these.
+      PRODUCT_SERVICE_URL: http://product-service:8083/api/products
+      ORDER_SERVICE_URL: http://order-service:8085/api/orders
+
+volumes:
+  mysql-data:

@@ -1,0 +1,44 @@
+# Defaults. On AWS, Argo CD renders this chart with the values Terraform puts in
+# the Argo CD Application (infra/backend/services/kubernetes.tf) plus the image
+# tag from image-tag.yaml (only on the deploy branch).
+
+image:
+  repository: 123456789012.dkr.ecr.us-east-1.amazonaws.com/ecommerce-backend
+  tag: local # each service runs <service>-<tag>, e.g. auth-service-3f2a91c
+
+replicas: 1
+
+# Actuator port for /actuator/prometheus (not behind the load balancer)
+metricsPort: 8090
+
+# Per pod. Requests = what the scheduler reserves on a node; the memory limit
+# is a hard cap (the JVM uses 75% of it, see backend/Dockerfile.runtime).
+resources:
+  requests:
+    cpu: 250m
+    memory: 768Mi
+  limits:
+    memory: 1Gi
+
+# Settings every service gets.
+commonEnv:
+  AWS_REGION: us-east-1
+  AWS_ENABLED: "false"
+  SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: "4"
+  SPRING_DATASOURCE_HIKARI_MINIMUMIDLE: "1"
+
+# One entry per service. targetGroupArn: the ALB target group (made by
+# Terraform) that this service's pods are registered in.
+services:
+  auth-service:
+    port: 8081
+    path: /api/auth
+    env: {}
+    targetGroupArn: ""
+
+# Secret the pods read JWT_SECRET, INTERNAL_API_KEY, DB_USERNAME, DB_PASSWORD from
+secretName: backend-secrets
+
+# Only for local runs: these values become that Secret. Empty = the Secret
+# already exists (on AWS Terraform makes it).
+secrets: {}

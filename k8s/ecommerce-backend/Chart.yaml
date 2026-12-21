@@ -1,0 +1,5 @@
+apiVersion: v2
+name: ecommerce-backend
+description: T-mart's Spring Boot services on EKS (one Deployment + Service per service)
+type: application
+version: 1.0.0

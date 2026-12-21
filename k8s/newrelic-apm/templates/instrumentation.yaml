@@ -1,0 +1,25 @@
+# Java agent for every pod in namespace {{ .Values.appNamespace }} (v1beta3 = stored version)
+apiVersion: newrelic.com/v1beta3
+kind: Instrumentation
+metadata:
+  name: java-{{ .Values.appNamespace }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  agent:
+    language: java
+    image: {{ .Values.javaAgentImage }}
+    env:
+      # Show masked SQL in slow traces
+      - name: NEW_RELIC_TRANSACTION_TRACER_RECORD_SQL
+        value: obfuscated
+      # Logs already come through Fluent Bit
+      - name: NEW_RELIC_APPLICATION_LOGGING_FORWARDING_ENABLED
+        value: "false"
+      # Add trace IDs to log lines
+      - name: NEW_RELIC_APPLICATION_LOGGING_LOCAL_DECORATING_ENABLED
+        value: "true"
+  namespaceLabelSelector:
+    matchExpressions:
+      - key: kubernetes.io/metadata.name
+        operator: In
+        values: [{{ .Values.appNamespace | quote }}]

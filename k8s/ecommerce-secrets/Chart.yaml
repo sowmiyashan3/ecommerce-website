@@ -1,0 +1,5 @@
+apiVersion: v2
+name: ecommerce-secrets
+description: The Secret the backend pods read (values from Secrets Manager via Terraform)
+type: application
+version: 1.0.0

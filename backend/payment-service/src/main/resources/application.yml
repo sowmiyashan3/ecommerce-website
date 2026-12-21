@@ -1,0 +1,40 @@
+server:
+  port: ${SERVER_PORT:8086}
+  servlet:
+    context-path: /api/payments   # health check: /api/payments/health
+  forward-headers-strategy: framework
+  tomcat:
+    redirect-context-root: false   # so POST /api/products is not redirected to /api/products/
+
+spring:
+  application:
+    name: payment-service
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/thangamart_payment?createDatabaseIfNotExist=true}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: ${JPA_DDL_AUTO:update}
+    open-in-view: false
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:}
+  services:
+    internal-api-key: ${INTERNAL_API_KEY:}
+    urls:
+      order: ${ORDER_SERVICE_URL:http://localhost:8085/api/orders}
+  aws:
+    enabled: ${AWS_ENABLED:false}
+    region: ${AWS_REGION:us-east-1}
+    sqs:
+      payment-completed-queue-url: ${PAYMENT_COMPLETED_QUEUE_URL:}
+  security:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

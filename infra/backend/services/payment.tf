@@ -4,7 +4,7 @@ data "aws_caller_identity" "current" {}
 
 locals {
   payment_name     = "${var.project}-payment"
-  artifacts_bucket = "${var.project}-lambda-artifacts-${data.aws_caller_identity.current.account_id}"
+  artifacts_bucket = "${var.project}-lambda-artifacts-${data.aws_caller_identity.current.account_id}${local.suffix}"
 }
 
 resource "aws_cloudwatch_log_group" "payment" {
@@ -25,7 +25,7 @@ data "aws_iam_policy_document" "lambda_assume" {
 }
 
 resource "aws_iam_role" "payment" {
-  name               = "${var.project}-payment-lambda"
+  name               = "${var.project}-payment-lambda${local.suffix}"
   assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
 }
 
@@ -92,7 +92,7 @@ resource "aws_lambda_function" "payment" {
 
   environment {
     variables = merge(local.lambda_service_urls, {
-      DB_URL               = "jdbc:mysql://${data.aws_rds_cluster.aurora.endpoint}:${data.aws_rds_cluster.aurora.port}/thangamart_payment?createDatabaseIfNotExist=true"
+      DB_URL               = "jdbc:mysql://${local.db_host}:${data.aws_rds_cluster.aurora.port}/thangamart_payment?createDatabaseIfNotExist=true"
       CORS_ALLOWED_ORIGINS = local.cors_allowed_origins
       AWS_ENABLED          = "false" # payment events are just logged
       # One request at a time, so 2 connections is enough

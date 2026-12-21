@@ -10,6 +10,12 @@ variable "project" {
   default     = "ecommerce"
 }
 
+variable "dr_region" {
+  description = "Standby region (GitHub variable DR_REGION). Set (with a domain) = /api/* goes to api-origin.<domain>, which fails over between regions (failover layer)."
+  type        = string
+  default     = ""
+}
+
 variable "price_class" {
   description = "Which CloudFront edge locations serve the site. PriceClass_100 = North America + Europe (cheapest); PriceClass_All adds India and the rest."
   type        = string

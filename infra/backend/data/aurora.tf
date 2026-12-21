@@ -1,5 +1,15 @@
 # Aurora MySQL Serverless v2: one cluster, each service makes its own database in it.
-# Ready to become an Aurora Global Database later (second region).
+# With dr_region set it becomes a global database:
+#   main region   = writer (the cluster below)
+#   standby region = read-only copy, same file run with region = standby (global.tf)
+
+locals {
+  is_primary = var.region == var.primary_region
+  global_on  = var.dr_region != ""
+
+  # Global databases can't pause
+  min_acu = local.global_on ? max(var.aurora_min_acu, 0.5) : var.aurora_min_acu
+}
 
 # Newest Aurora MySQL 8.4 release in this region
 data "aws_rds_engine_version" "aurora" {
@@ -37,12 +47,16 @@ resource "aws_rds_cluster" "aurora" {
   cluster_identifier = "${var.project}-aurora"
   engine             = "aurora-mysql"
   engine_mode        = "provisioned" # needed for Serverless v2
-  engine_version     = data.aws_rds_engine_version.aurora.version_actual
+  engine_version     = local.is_primary ? data.aws_rds_engine_version.aurora.version_actual : data.aws_rds_global_cluster.main[0].engine_version
 
-  # Password from db.tf (our own secret: RDS-managed ones don't work with global databases)
-  master_username            = var.db_username
-  master_password_wo         = ephemeral.random_password.db.result
-  master_password_wo_version = var.db_password_version
+  # Main region: our own secret (db_secret.tf). Standby: copied from the main one.
+  master_username            = local.is_primary ? var.db_username : null
+  master_password_wo         = local.is_primary ? ephemeral.random_password.db.result : null
+  master_password_wo_version = local.is_primary ? var.db_password_version : null
+
+  # Standby only: join the global database
+  global_cluster_identifier = local.is_primary ? null : "${var.project}-global"
+  kms_key_id                = local.is_primary ? null : data.aws_kms_alias.rds[0].target_key_arn
 
   db_subnet_group_name   = aws_db_subnet_group.aurora.name
   vpc_security_group_ids = [aws_security_group.aurora.id]
@@ -50,9 +64,9 @@ resource "aws_rds_cluster" "aurora" {
 
   # Capacity in ACUs (1 ACU = about 2 GB RAM). 0 = pauses when nobody is connected.
   serverlessv2_scaling_configuration {
-    min_capacity             = var.aurora_min_acu
+    min_capacity             = local.min_acu
     max_capacity             = var.aurora_max_acu
-    seconds_until_auto_pause = var.aurora_min_acu == 0 ? 300 : null
+    seconds_until_auto_pause = local.min_acu == 0 ? 300 : null
   }
 
   backup_retention_period = 1 # 1 day of backups
@@ -63,13 +77,14 @@ resource "aws_rds_cluster" "aurora" {
   apply_immediately   = true
 
   lifecycle {
-    ignore_changes = [engine_version] # AWS upgrades minor versions itself
+    # AWS upgrades minor versions itself; global membership is set in global.tf
+    ignore_changes = [engine_version, global_cluster_identifier, replication_source_identifier]
   }
 
   tags = { Name = "${var.project}-aurora" }
 }
 
-# The writer. Serverless v2 = instance class db.serverless
+# The writer (a reader in the standby region). Serverless v2 = db.serverless
 resource "aws_rds_cluster_instance" "writer" {
   identifier          = "${var.project}-aurora-1"
   cluster_identifier  = aws_rds_cluster.aurora.id

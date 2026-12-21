@@ -30,7 +30,7 @@ locals {
         port = svc.port
         path = svc.path
         env = merge(
-          { DB_URL = "jdbc:mysql://${data.aws_rds_cluster.aurora.endpoint}:${data.aws_rds_cluster.aurora.port}/${svc.database}?createDatabaseIfNotExist=true" },
+          { DB_URL = "jdbc:mysql://${local.db_host}:${data.aws_rds_cluster.aurora.port}/${svc.database}?createDatabaseIfNotExist=true" },
           lookup(local.aws_env, name, {}),
         )
         targetGroupArn = aws_lb_target_group.service[name].arn

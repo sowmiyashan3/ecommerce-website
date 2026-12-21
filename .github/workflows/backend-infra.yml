@@ -18,6 +18,14 @@ on:
           - monitoring
           - dns
           - frontend
+          - failover
+      region:
+        description: "primary = Virginia (AWS_REGION); dr = the standby region (DR_REGION)"
+        type: choice
+        default: primary
+        options:
+          - primary
+          - dr
       action:
         description: "What to do"
         type: choice
@@ -35,13 +43,17 @@ permissions:
   id-token: write
   contents: read
 
-# One run per layer at a time
+# One run per layer and region at a time
 concurrency:
-  group: terraform-backend-${{ inputs.layer }}
+  group: terraform-backend-${{ inputs.layer }}-${{ inputs.region }}
   cancel-in-progress: false
 
 env:
-  AWS_REGION: ${{ vars.AWS_REGION || secrets.AWS_REGION || 'us-east-1' }}
+  PRIMARY_REGION: ${{ vars.AWS_REGION || secrets.AWS_REGION || 'us-east-1' }}
+  # Standby region (empty = no standby)
+  DR_REGION: ${{ vars.DR_REGION }}
+  TF_VAR_primary_region: ${{ vars.AWS_REGION || secrets.AWS_REGION || 'us-east-1' }}
+  TF_VAR_dr_region: ${{ vars.DR_REGION }}
   # Chatbot model from repo variable (default is in pod_identity.tf)
   TF_VAR_bedrock_model_id: ${{ vars.BEDROCK_MODEL_ID }}
   # eks layer: your IAM user ARN (variable or secret EKS_ADMIN_ARN), so kubectl works from your laptop
@@ -59,7 +71,7 @@ env:
 
 jobs:
   terraform:
-    name: ${{ inputs.action }} ${{ inputs.layer }}
+    name: ${{ inputs.action }} ${{ inputs.layer }} (${{ inputs.region }})
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -72,6 +84,32 @@ jobs:
         run: |
           echo "::error::To destroy, type '${{ inputs.layer }}' in the confirm box."
           exit 1
+
+      # Pick the region and the state file for it
+      - name: Pick the region
+        working-directory: .
+        run: |
+          layer="${{ inputs.layer }}"
+          if [ "${{ inputs.region }}" = "dr" ]; then
+            if [ -z "$DR_REGION" ]; then
+              echo "::error::Set the GitHub variable DR_REGION (like us-east-2) first."
+              exit 1
+            fi
+            case "$layer" in
+              dns|frontend|monitoring|failover)
+                echo "::error::The $layer layer only runs in the primary region."
+                exit 1 ;;
+            esac
+            region="$DR_REGION"
+            key="backend/$DR_REGION/$layer/terraform.tfstate"
+          else
+            region="$PRIMARY_REGION"
+            key="backend/$layer/terraform.tfstate"
+          fi
+          echo "AWS_REGION=$region" >> "$GITHUB_ENV"
+          echo "TF_VAR_region=$region" >> "$GITHUB_ENV"
+          echo "STATE_KEY=$key" >> "$GITHUB_ENV"
+          echo "Region $region, state $key"
 
       - name: Check out the code
         uses: actions/checkout@v5
@@ -89,7 +127,7 @@ jobs:
           terraform_wrapper: false
 
       - name: terraform init
-        run: terraform init -input=false -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}"
+        run: terraform init -input=false -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}" -backend-config="key=$STATE_KEY"
 
       - name: terraform fmt
         run: terraform fmt -check -recursive
@@ -113,7 +151,7 @@ jobs:
         if: inputs.action == 'apply'
         run: |
           {
-            echo "### ${{ inputs.layer }} applied"
+            echo "### ${{ inputs.layer }} applied in $AWS_REGION"
             echo '```'
             terraform output
             echo '```'

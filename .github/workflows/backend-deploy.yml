@@ -23,6 +23,10 @@ concurrency:
 env:
   AWS_REGION: ${{ vars.AWS_REGION || secrets.AWS_REGION || 'us-east-1' }}
   ECR_REPOSITORY: ecommerce-backend
+  # Standby region (empty = no standby); images and the payment zip are copied there too
+  DR_REGION: ${{ vars.DR_REGION }}
+  TF_VAR_dr_region: ${{ vars.DR_REGION }}
+  TF_VAR_primary_region: ${{ vars.AWS_REGION || secrets.AWS_REGION || 'us-east-1' }}
   # Chatbot model from repo variable (default is in pod_identity.tf)
   TF_VAR_bedrock_model_id: ${{ vars.BEDROCK_MODEL_ID }}
   # Retry if Maven Central rate limits us
@@ -97,14 +101,30 @@ jobs:
         id: ecr
         uses: aws-actions/amazon-ecr-login@v2
 
-      # Skip if this image tag is already pushed
+      # Push only to the registries that don't have this tag yet (tags can't be overwritten)
       - name: Already pushed?
         id: exists
+        env:
+          IMAGE_TAG: ${{ matrix.service }}-${{ needs.build.outputs.tag }}
         run: |
-          if aws ecr describe-images --repository-name "$ECR_REPOSITORY" \
-               --image-ids imageTag="${{ matrix.service }}-${{ needs.build.outputs.tag }}" >/dev/null 2>&1; then
+          tags=""
+          for region in "$AWS_REGION" $DR_REGION; do
+            registry="$(aws sts get-caller-identity --query Account --output text).dkr.ecr.$region.amazonaws.com"
+            if ! aws ecr describe-repositories --region "$region" --repository-names "$ECR_REPOSITORY" >/dev/null 2>&1; then
+              echo "No repository in $region yet, skipping it."
+            elif aws ecr describe-images --region "$region" --repository-name "$ECR_REPOSITORY" \
+                 --image-ids imageTag="$IMAGE_TAG" >/dev/null 2>&1; then
+              echo "Image already in $region."
+            else
+              # Log in to that registry too
+              aws ecr get-login-password --region "$region" | docker login --username AWS --password-stdin "$registry"
+              tags="$tags$registry/$ECR_REPOSITORY:$IMAGE_TAG,"
+            fi
+          done
+          if [ -z "$tags" ]; then
             echo "found=true" >> "$GITHUB_OUTPUT"
-            echo "Image already in ECR, skipping."
+          else
+            echo "tags=${tags%,}" >> "$GITHUB_OUTPUT"
           fi
 
       # Build from a folder with only this jar
@@ -124,7 +144,7 @@ jobs:
           file: backend/Dockerfile.runtime
           platforms: linux/amd64
           push: true
-          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ matrix.service }}-${{ needs.build.outputs.tag }}
+          tags: ${{ steps.exists.outputs.tags }}
 
   payment:
     name: Upload payment Lambda
@@ -145,12 +165,19 @@ jobs:
       - name: Upload to S3 (skipped if this commit's zip is already there)
         run: |
           account=$(aws sts get-caller-identity --query Account --output text)
-          uri="s3://ecommerce-lambda-artifacts-${account}/payment-service/${{ needs.build.outputs.tag }}.zip"
-          if aws s3 ls "$uri" >/dev/null 2>&1; then
-            echo "Zip already in S3, skipping."
-          else
-            aws s3 cp backend/payment-service/target/payment-lambda.zip "$uri"
+          buckets="ecommerce-lambda-artifacts-${account}"
+          # Standby region's bucket, if it exists yet
+          if [ -n "$DR_REGION" ] && aws s3api head-bucket --bucket "ecommerce-lambda-artifacts-${account}-${DR_REGION}" >/dev/null 2>&1; then
+            buckets="$buckets ecommerce-lambda-artifacts-${account}-${DR_REGION}"
           fi
+          for bucket in $buckets; do
+            uri="s3://${bucket}/payment-service/${{ needs.build.outputs.tag }}.zip"
+            if aws s3 ls "$uri" >/dev/null 2>&1; then
+              echo "Zip already in $bucket, skipping."
+            else
+              aws s3 cp backend/payment-service/target/payment-lambda.zip "$uri"
+            fi
+          done
 
   deploy:
     name: Deploy to EKS + Lambda
@@ -227,4 +254,71 @@ jobs:
             kubectl get pods -n ecommerce -o wide
             echo '```'
             echo "Argo CD rolls out the new pods within about a minute; watch it in the Argo CD UI."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Standby region: same build, its own Lambda + Argo CD app (pods come from the same deploy branch)
+  deploy-dr:
+    name: Deploy to the standby region
+    needs: [build, deploy]
+    if: vars.DR_REGION != ''
+    runs-on: ubuntu-latest
+    env:
+      AWS_REGION: ${{ vars.DR_REGION }}
+      TF_VAR_region: ${{ vars.DR_REGION }}
+    defaults:
+      run:
+        working-directory: infra/backend/services
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Log in to AWS
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.DR_REGION }}
+
+      # Only once Argo CD runs there (gitops layer applied in the standby region)
+      - name: Standby region ready?
+        id: ready
+        run: |
+          if aws s3 ls "s3://${{ secrets.TF_STATE_BUCKET }}/backend/$DR_REGION/gitops/terraform.tfstate" >/dev/null 2>&1; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No Argo CD in $DR_REGION yet, skipping the standby deploy."
+          fi
+
+      - name: Record which build to deploy
+        if: steps.ready.outputs.ready == 'true'
+        run: |
+          aws ssm put-parameter --name /ecommerce/backend/image-tag \
+            --type String --overwrite --value "${{ needs.build.outputs.tag }}"
+
+      - name: Install Terraform
+        if: steps.ready.outputs.ready == 'true'
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.17"
+          terraform_wrapper: false
+
+      - name: terraform init
+        if: steps.ready.outputs.ready == 'true'
+        run: terraform init -input=false -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}" -backend-config="key=backend/$DR_REGION/services/terraform.tfstate"
+
+      - name: terraform plan
+        if: steps.ready.outputs.ready == 'true'
+        run: terraform plan -input=false -out=tfplan
+
+      - name: terraform apply
+        if: steps.ready.outputs.ready == 'true'
+        run: terraform apply -input=false tfplan
+
+      - name: Summary
+        if: steps.ready.outputs.ready == 'true'
+        run: |
+          aws eks update-kubeconfig --region "$DR_REGION" --name ecommerce >/dev/null
+          {
+            echo "### Standby ($DR_REGION) deployed ${{ needs.build.outputs.tag }}"
+            echo '```'
+            kubectl get pods -n ecommerce -o wide
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

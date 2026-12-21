@@ -17,6 +17,17 @@ data "aws_rds_cluster" "aurora" {
   cluster_identifier = "${var.project}-aurora"
 }
 
+# With a standby region: the global database (its endpoint follows the writer)
+data "aws_rds_global_cluster" "main" {
+  count      = var.dr_region != "" ? 1 : 0
+  region     = var.primary_region
+  identifier = "${var.project}-global"
+}
+
+locals {
+  db_host = var.dr_region != "" ? data.aws_rds_global_cluster.main[0].endpoint : data.aws_rds_cluster.aurora.endpoint
+}
+
 data "aws_secretsmanager_secret" "db" {
   name = "${var.project}/db-credentials"
 }

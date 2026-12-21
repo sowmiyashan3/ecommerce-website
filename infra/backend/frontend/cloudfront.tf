@@ -37,7 +37,7 @@ resource "aws_cloudfront_distribution" "site" {
 
   origin {
     origin_id   = "alb-api"
-    domain_name = data.aws_lb.main.dns_name
+    domain_name = local.api_origin
 
     custom_origin_config {
       http_port              = 80

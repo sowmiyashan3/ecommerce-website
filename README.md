@@ -22,6 +22,22 @@ chat-service  ─▶ Amazon Bedrock (Claude)
 Monitoring: New Relic, Datadog or Prometheus + Grafana (one at a time); pod logs in CloudWatch
 ```
 
+**Standby region (optional).** With the GitHub variable `DR_REGION` set, a warm copy of the
+backend runs in a second region:
+
+```
+CloudFront /api/* ─▶ api-origin.<your-domain> (Route 53 failover record)
+                       ├─ PRIMARY:   main region load balancer (while its health check is OK)
+                       └─ SECONDARY: standby region load balancer
+Aurora Global Database: writer in the main region, copy in the standby region.
+Services in both regions use its global writer endpoint, which follows the writer.
+Health check = CloudWatch alarm "no healthy product-service pod" in the main region.
+Lambda in the standby region (every minute): main region down ─▶ move the writer there
+  (switchover if the main region still answers, else failover).
+DynamoDB OrderStatus is a global table; secrets are copied; images are pushed to both regions.
+The regions' VPCs (10.1.0.0/16 and 10.2.0.0/16) are peered.
+```
+
 | Service | Does | Path | Port |
 |---|---|---|---|
 | auth-service | register, login, refresh, logout | `/api/auth` | 8081 |
@@ -91,7 +107,8 @@ in `frontend/app/`.
 ## On AWS
 
 The infrastructure is split into Terraform layers in `infra/backend/` (network, data,
-platform, events, eks, gitops, services, monitoring, dns, frontend), each with its own state in S3.
+platform, events, eks, gitops, services, monitoring, dns, frontend, failover), each with its own state in S3.
+The same layers run in the standby region with their state under `backend/<region>/<layer>/`.
 GitHub Actions logs in to AWS through OIDC, so no AWS keys are stored in GitHub.
 
 **GitOps with Argo CD.** Argo CD runs in the cluster and keeps the backend the same as git:
@@ -102,11 +119,11 @@ re-running an older Backend deploy.
 
 | Workflow | Runs |
 |---|---|
-| `backend-infra.yml` | by hand: plan, apply or destroy one layer |
-| `backend-deploy.yml` | on push to `backend/**`, `infra/backend/services/**`, `k8s/ecommerce-backend/**`: tests, builds images to ECR, uploads the payment Lambda, points the `deploy` branch at this build (+ `image-tag.yaml`), applies `services` |
+| `backend-infra.yml` | by hand: plan, apply or destroy one layer, in the main (`primary`) or standby (`dr`) region |
+| `backend-deploy.yml` | on push to `backend/**`, `infra/backend/services/**`, `k8s/ecommerce-backend/**`: tests, builds images to ECR, uploads the payment Lambda, points the `deploy` branch at this build (+ `image-tag.yaml`), applies `services` (in the standby region too, when it exists) |
 | `frontend-deploy.yml` | on push to `frontend/app/**`: builds React, uploads to S3, clears the CloudFront cache |
 | `lint.yml` | ESLint on the frontend for pull requests and other branches |
 
 GitHub secrets: `AWS_ROLE_ARN`, `TF_STATE_BUCKET`, `EKS_ADMIN_ARN`, `SES_SENDER_EMAIL`,
 `ADMIN_ALERT_EMAIL`, `NEW_RELIC_LICENSE_KEY`, `DATADOG_API_KEY`.
-GitHub variables: `AWS_REGION`, `BEDROCK_MODEL_ID`, `MONITORING_TOOL`, `DATADOG_SITE`, `DOMAIN_NAME`.
+GitHub variables: `AWS_REGION`, `BEDROCK_MODEL_ID`, `MONITORING_TOOL`, `DATADOG_SITE`, `DOMAIN_NAME`, `DR_REGION` (standby region, empty = none).

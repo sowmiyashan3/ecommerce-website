@@ -14,8 +14,3 @@ data "aws_subnets" "public" {
   }
   tags = { Tier = "public" }
 }
-
-# Database login (data layer)
-data "aws_secretsmanager_secret" "db" {
-  name = "${var.project}/db-credentials"
-}

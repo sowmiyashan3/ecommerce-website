@@ -1,7 +1,9 @@
 # Use the CloudFront URL for CORS and cookies once the frontend exists
+# (the frontend layer saves it in the main region, also read by the standby)
 
 data "aws_ssm_parameters_by_path" "frontend" {
-  path = "/${var.project}/frontend"
+  region = var.primary_region
+  path   = "/${var.project}/frontend"
 }
 
 locals {

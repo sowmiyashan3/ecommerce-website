@@ -94,7 +94,7 @@ data "aws_iam_policy_document" "pod_assume" {
 
 resource "aws_iam_role" "pod" {
   for_each           = local.pod_policies
-  name               = "${var.project}-${each.key}-pod"
+  name               = "${var.project}-${each.key}-pod${local.suffix}"
   assume_role_policy = data.aws_iam_policy_document.pod_assume.json
 }
 

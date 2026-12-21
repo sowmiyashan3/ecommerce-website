@@ -18,7 +18,7 @@ data "aws_iam_policy_document" "cluster_assume" {
 }
 
 resource "aws_iam_role" "cluster" {
-  name               = "${var.project}-eks-cluster"
+  name               = "${var.project}-eks-cluster${local.suffix}"
   assume_role_policy = data.aws_iam_policy_document.cluster_assume.json
 }
 
@@ -45,7 +45,7 @@ data "aws_iam_policy_document" "node_assume" {
 }
 
 resource "aws_iam_role" "node" {
-  name               = "${var.project}-eks-node"
+  name               = "${var.project}-eks-node${local.suffix}"
   assume_role_policy = data.aws_iam_policy_document.node_assume.json
 }
 

@@ -27,3 +27,8 @@ output "nat_public_ips" {
   description = "Every outbound call from the backend comes from one of these IPs."
   value       = aws_eip.nat[*].public_ip
 }
+
+output "peering_id" {
+  description = "Standby region only: peering to the main VPC."
+  value       = one(aws_vpc_peering_connection.primary[*].id)
+}

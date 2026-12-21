@@ -1,7 +1,7 @@
 # Private bucket for Lambda zips (too big to upload directly)
 
 resource "aws_s3_bucket" "lambda_artifacts" {
-  bucket        = "${var.project}-lambda-artifacts-${data.aws_caller_identity.current.account_id}"
+  bucket        = "${var.project}-lambda-artifacts-${data.aws_caller_identity.current.account_id}${local.suffix}"
   force_destroy = true # old packages are disposable, so `destroy` may empty it
 }
 

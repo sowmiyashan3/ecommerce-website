@@ -13,3 +13,11 @@ locals {
   port_from = 8081
   port_to   = 8087
 }
+
+locals {
+  is_primary = var.region == var.primary_region
+  global_on  = var.dr_region != ""
+
+  # Bucket names are global, so the standby region adds its name
+  suffix = local.is_primary ? "" : "-${var.region}"
+}

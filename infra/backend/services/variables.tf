@@ -4,6 +4,18 @@ variable "region" {
   default     = "us-east-1"
 }
 
+variable "primary_region" {
+  description = "Main region (Virginia). In any other region, IAM role names get the region added (IAM names are global)."
+  type        = string
+  default     = "us-east-1"
+}
+
+variable "dr_region" {
+  description = "Standby region (GitHub variable DR_REGION). Set = services connect to the global database's writer endpoint, which follows a failover."
+  type        = string
+  default     = ""
+}
+
 variable "project" {
   description = "Prefix for resource names. Must stay \"ecommerce\"."
   type        = string
@@ -56,4 +68,9 @@ variable "deploy_branch" {
   description = "Branch Argo CD deploys: the last deployed commit + image-tag.yaml (written by the deploy workflow)."
   type        = string
   default     = "deploy"
+}
+
+locals {
+  # IAM names are global, so the standby region adds its name
+  suffix = var.region == var.primary_region ? "" : "-${var.region}"
 }

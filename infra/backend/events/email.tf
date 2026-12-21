@@ -23,7 +23,7 @@ data "aws_iam_policy_document" "lambda_assume" {
 
 # Name must start with ecommerce- for the GitHub role
 resource "aws_iam_role" "order_email" {
-  name               = "${var.project}-order-email-lambda"
+  name               = "${var.project}-order-email-lambda${local.suffix}"
   assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
 }
 

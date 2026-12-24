@@ -7,6 +7,11 @@ and deployed by GitHub Actions.
 
 ## Architecture
 
+![T-mart architecture on AWS](docs/architecture.png)
+
+<details>
+<summary>Same thing as text</summary>
+
 ```
 Browser ─▶ <your-domain> (Route 53 DNS)
         ─▶ CloudFront (HTTPS, ACM certificate)
@@ -22,8 +27,10 @@ chat-service  ─▶ Amazon Bedrock (Claude)
 Monitoring: New Relic, Datadog or Prometheus + Grafana (one at a time); pod logs in CloudWatch
 ```
 
-**Standby region (optional).** With the GitHub variable `DR_REGION` set, a warm copy of the
-backend runs in a second region:
+</details>
+
+**Standby region (optional).** With the GitHub variable `DR_REGION` set (here `us-west-2`,
+Oregon), a warm copy of the backend runs in a second region:
 
 ```
 CloudFront /api/* ─▶ api-origin.<your-domain> (Route 53 failover record)
@@ -61,6 +68,7 @@ so the load balancer routes by path without rewriting.
 | `k8s/ecommerce-secrets/` | small chart for the Secret with the JWT key, internal API key and DB login |
 | `k8s/newrelic-apm/` | New Relic Java agent setup (used when New Relic is the monitoring tool) |
 | `infra/` | Terraform: `bootstrap/` (state bucket, GitHub role) and `backend/` (all AWS layers). See [infra/backend/README.md](infra/backend/README.md) |
+| `docs/architecture.png` | the architecture diagram above |
 | `.github/workflows/` | CI/CD, below |
 
 ## How it works
